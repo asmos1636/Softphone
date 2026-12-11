@@ -7,7 +7,7 @@ let cfg, lastReg = { ok: false, reason: 'Подключение…' };
 const MASK = '••••••••';
 
 const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', n));
-const st = { dnd: false, mute: false, reg: false, missed: 0 };
+const st = { dnd: false, mute: false, reg: false, missed: 0, inCall: false };
 let win, tray, quitting = false, autoShown = false;
 
 if (!app.requestSingleInstanceLock()) {
@@ -45,14 +45,15 @@ function init() {
   engine.on('unregistered', reason => sendReg({ ok: false, reason }));
   engine.on('incoming', call => {
     if (st.dnd) { engine.decline(true); return; }
-    autoShown = !win.isVisible();
+    autoShown = !win.isVisible(); st.inCall = true;
     win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver');
     win.showInactive();                       // выезжает из трея, не забирая фокус
     send('incoming', { ...call, mute: st.mute });
   });
   engine.on('ringing', d => send('call:state', { s: 'ringing', ...d }));
-  engine.on('answered', d => { win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); send('call:state', { s: 'answered', ...d }); });
+  engine.on('answered', d => { st.inCall = true; win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); send('call:state', { s: 'answered', ...d }); });
   engine.on('ended', d => {
+    st.inCall = false;
     if (d.missed) {
       st.missed++; updateTray();
       if ((autoShown || !win.isVisible() || win.isMinimized()) && Notification.isSupported()) {
@@ -101,7 +102,7 @@ function hideIfAuto() {
 ipcMain.on('win:minimize', () => win.minimize());
 ipcMain.on('win:hide', () => win.hide());
 ipcMain.on('state', (_, s) => { Object.assign(st, s); updateTray(); });
-ipcMain.on('call:start', (_, n) => { if (cfg.general.alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver'); engine.callTo(String(n)); });
+ipcMain.on('call:start', (_, n) => { st.inCall = true; if (cfg.general.alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver'); engine.callTo(String(n)); });
 ipcMain.on('call:answer', () => { engine.answer(); win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); });
 ipcMain.on('call:decline', () => engine.decline());
 ipcMain.on('call:hangup', () => engine.hangup());
@@ -129,7 +130,7 @@ ipcMain.handle('settings:set', (_, p) => {
     cfg.general = { ...cfg.general, ...p.general };
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
     if (!cfg.general.alwaysOnTop) win.setAlwaysOnTop(false);
-    else if (win && win.isVisible()) win.setAlwaysOnTop(true, 'screen-saver');
+    else if (win && win.isVisible() && st.inCall) win.setAlwaysOnTop(true, 'screen-saver');
   }
   settings.save(cfg);
   if (restart) startEngine();

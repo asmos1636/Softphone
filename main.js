@@ -164,6 +164,7 @@ function trayMenuAction(action) {
     if (win && !win.isDestroyed()) win.webContents.send('set-dnd', st.dnd);
     updateTray();
   } else if (action === 'about') {
+    showWin();
     showAbout();
   } else if (action === 'exit') {
     quitting = true; app.quit();

@@ -52,6 +52,9 @@ function init() {
   });
   engine.on('ringing', d => send('call:state', { s: 'ringing', ...d }));
   engine.on('answered', d => { st.inCall = true; win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); send('call:state', { s: 'answered', ...d }); });
+  engine.on('hold', d => send('call:state', { s: 'hold', ...d }));
+  engine.on('hold-error', d => send('call:state', { s: 'hold-error', ...d }));
+  engine.on('transfer', d => send('call:state', { s: 'transfer', ...d }));
   engine.on('ended', d => {
     st.inCall = false;
     if (d.missed) {
@@ -106,6 +109,8 @@ ipcMain.on('call:start', (_, n) => { st.inCall = true; if (cfg.general.alwaysOnT
 ipcMain.on('call:answer', () => { engine.answer(); win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); });
 ipcMain.on('call:decline', () => engine.decline());
 ipcMain.on('call:hangup', () => engine.hangup());
+ipcMain.on('call:hold', () => engine.toggleHold());
+ipcMain.on('call:transfer', (_, n) => engine.transfer(String(n || '')));
 ipcMain.on('rtp:send', (_, u8) => engine.sendRtp(Buffer.from(u8)));
 ipcMain.handle('ringtone:choose', async () => {
   const result = await dialog.showOpenDialog(win, {

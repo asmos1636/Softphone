@@ -19,6 +19,17 @@ srv.on('message', (m, ri) => {
     if (!authOk(r)) return snd(resp(r, 401, 'Unauthorized', [`WWW-Authenticate: Digest realm="${REALM}", nonce="${NONCE}", qop="auth", algorithm=MD5`]), to);
     step.reg = true; client = to; return snd(resp(r, 200, 'OK', ['Expires: 300']), to);
   }
+  if (r.method === 'REFER') {
+    step.ref = (step.ref || 0) + 1;
+    if (!authOk(r)) return snd(resp(r, 401, 'Unauthorized', [`WWW-Authenticate: Digest realm="${REALM}", nonce="${NONCE}", qop="auth"`]), to);
+    snd(resp(r, 202, 'Accepted'), to);
+    const body = 'SIP/2.0 200 OK\\r\\n';
+    const notify = ['NOTIFY sip:270@127.0.0.1 SIP/2.0', 'Via: SIP/2.0/UDP 127.0.0.1:5090;branch=z9hG4bKnotify1',
+      'From: ' + r.h.to[0], 'To: ' + r.h.from[0], 'Call-ID: ' + r.h['call-id'][0], 'CSeq: 1 NOTIFY',
+      'Event: refer;id=' + r.h.cseq[0].split(/\\s+/)[0], 'Subscription-State: terminated;reason=noresource',
+      'Content-Type: message/sipfrag;version=2.0', `Content-Length: ${body.length}`, '', body].join('\\r\\n');
+    return setTimeout(() => snd(notify, to), 50);
+  }
   if (r.method === 'INVITE') {   // исходящий от клиента
     step.inv = (step.inv || 0) + 1;
     if (!authOk(r)) return snd(resp(r, 407 - 6, 'Unauthorized', [`WWW-Authenticate: Digest realm="${REALM}", nonce="${NONCE}", qop="auth"`]), to);
@@ -27,6 +38,7 @@ srv.on('message', (m, ri) => {
     return setTimeout(() => snd(resp(r, 200, 'OK', ['Contact: <sip:102@127.0.0.1:5090>', 'Content-Type: application/sdp'], sdp), to), 100);
   }
   if (r.method === 'ACK') step.ack = true;
+  if (r.status === 200 && /NOTIFY/.test(r.h.cseq[0])) step.notify = true;
   if (r.method === 'BYE') { step.bye = true; snd(resp(r, 200, 'OK'), to); }
   if (r.status === 200 && /INVITE/.test(r.h.cseq[0])) step.ok200 = r;     // ответ клиента на наш INVITE
   if (r.status === 180) step.ring180 = true;
@@ -35,7 +47,7 @@ prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); });
 
 (async () => {
   await new Promise(r => srv.bind(5090, '127.0.0.1', r)); await new Promise(r => prtp.bind(0, '127.0.0.1', r));
-  const e = new Sip(); const ev = []; ['registered', 'unregistered', 'ringing', 'answered', 'ended', 'incoming'].forEach(n => e.on(n, d => ev.push([n, d])));
+  const e = new Sip(); const ev = []; ['registered', 'unregistered', 'ringing', 'answered', 'ended', 'incoming', 'hold', 'hold-error', 'transfer'].forEach(n => e.on(n, d => ev.push([n, d])));
   const wait = (f, ms = 3000) => new Promise((res, rej) => { const t = Date.now(); const i = setInterval(() => { if (f()) { clearInterval(i); res(); } else if (Date.now() - t > ms) { clearInterval(i); rej(new Error('timeout ' + f)); } }, 20); });
   await e.start({ server: '127.0.0.1:5090', domain: REALM, user: '270', password: PASS });
   await wait(() => step.reg); ok(ev.some(x => x[0] === 'registered'), 'регистрация с digest-авторизацией');
@@ -46,6 +58,12 @@ prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); });
   e.sendRtp(Buffer.alloc(160, 0xd5)); await wait(() => got.length); ok(got[0].length === 172 && got[0][1] === 8, 'RTP от клиента: заголовок + 160 байт PCMA');
   prtp.send(Buffer.concat([Buffer.from([0x80, 8, 0, 1, 0, 0, 0, 160, 0, 0, 0, 1]), Buffer.alloc(160, 0x55)]), e.rtpPort, '127.0.0.1');
   let rx; e.once('rtp', p => rx = p); await wait(() => rx); ok(rx.length === 160, 'RTP к клиенту: payload 160 байт');
+  e.toggleHold(); await wait(() => ev.some(x => x[0] === 'hold' && x[1].held));
+  ok(true, 'удержание: re-INVITE с digest и inactive SDP');
+  e.toggleHold(); await wait(() => ev.some(x => x[0] === 'hold' && !x[1].held));
+  ok(true, 'удержание: возобновление sendrecv');
+  e.transfer('103'); await wait(() => ev.some(x => x[0] === 'transfer' && x[1].status === 'completed'));
+  ok(step.ref === 2 && step.notify, 'перевод: REFER с digest и подтверждение NOTIFY');
   e.hangup(); await wait(() => step.bye); ok(true, 'исходящий: BYE при отбое');
 
   // входящий

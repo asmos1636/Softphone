@@ -8,7 +8,7 @@ let cfg, lastReg = { ok: false, reason: 'Подключение…' };
 const MASK = '••••••••';
 
 const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', n));
-const st = { dnd: false, mute: false, reg: false, missed: 0, inCall: false };
+const st = { dnd: false, mute: false, reg: false, missed: 0, inCall: false, callState: 'idle' };
 let win, tray, quitting = false, autoShown = false;
 let updateState = { status: app.isPackaged ? 'idle' : 'dev' };
 
@@ -59,18 +59,18 @@ function init() {
   engine.on('unregistered', reason => sendReg({ ok: false, reason }));
   engine.on('incoming', call => {
     if (st.dnd) { engine.decline(true); return; }
-    autoShown = !win.isVisible(); st.inCall = true;
+    autoShown = !win.isVisible(); st.inCall = true; st.callState = 'call'; updateTray();
     win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver');
     win.showInactive();                       // выезжает из трея, не забирая фокус
     send('incoming', { ...call, mute: st.mute });
   });
-  engine.on('ringing', d => send('call:state', { s: 'ringing', ...d }));
-  engine.on('answered', d => { st.inCall = true; win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); send('call:state', { s: 'answered', ...d }); });
-  engine.on('hold', d => send('call:state', { s: 'hold', ...d }));
+  engine.on('ringing', d => { st.callState = 'call'; updateTray(); send('call:state', { s: 'ringing', ...d }); });
+  engine.on('answered', d => { st.inCall = true; st.callState = 'call'; updateTray(); win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); send('call:state', { s: 'answered', ...d }); });
+  engine.on('hold', d => { st.callState = d.held === false ? 'call' : 'hold'; updateTray(); send('call:state', { s: 'hold', ...d }); });
   engine.on('hold-error', d => send('call:state', { s: 'hold-error', ...d }));
-  engine.on('transfer', d => send('call:state', { s: 'transfer', ...d }));
+  engine.on('transfer', d => { st.callState = 'transfer'; updateTray(); send('call:state', { s: 'transfer', ...d }); });
   engine.on('ended', d => {
-    st.inCall = false;
+    st.inCall = false; st.callState = 'idle'; updateTray();
     if (d.missed) {
       st.missed++; updateTray();
       if ((autoShown || !win.isVisible() || win.isMinimized()) && Notification.isSupported()) {
@@ -99,8 +99,9 @@ function showWin() {
 }
 
 function updateTray() {
-  tray.setImage(icon(st.dnd ? 'tray-orange.png' : st.reg ? 'tray-green.png' : 'tray-gray.png'));
-  tray.setToolTip('Softphone · 270' + (st.missed ? ' · пропущено: ' + st.missed : ''));
+  const trayIcon = st.callState === 'hold' ? 'tray-orange.png' : st.callState === 'call' ? 'tray-call.png' : st.callState === 'transfer' ? 'tray-error.png' : st.dnd ? 'tray-orange.png' : st.reg ? 'tray-green.png' : 'tray-error.png';
+  tray.setImage(icon(trayIcon));
+  tray.setToolTip('Softphone · ' + (st.callState === 'hold' ? 'удержание' : st.callState === 'call' ? 'разговор' : st.callState === 'transfer' ? 'перевод' : st.dnd ? 'не беспокоить' : st.reg ? 'в сети' : 'нет регистрации') + (st.missed ? ' · пропущено: ' + st.missed : ''));
   const items = [
     { label: 'Открыть', click: showWin },
     { type: 'separator' },
@@ -119,7 +120,7 @@ function hideIfAuto() {
 ipcMain.on('win:minimize', () => win.minimize());
 ipcMain.on('win:hide', () => win.hide());
 ipcMain.on('state', (_, s) => { Object.assign(st, s); updateTray(); });
-ipcMain.on('call:start', (_, n) => { st.inCall = true; if (cfg.general.alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver'); engine.callTo(String(n)); });
+ipcMain.on('call:start', (_, n) => { st.inCall = true; st.callState = 'call'; updateTray(); if (cfg.general.alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver'); engine.callTo(String(n)); });
 ipcMain.on('call:answer', () => { engine.answer(); win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); });
 ipcMain.on('call:decline', () => engine.decline());
 ipcMain.on('call:hangup', () => engine.hangup());

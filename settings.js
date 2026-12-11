@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path');
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = {
   account: { server: '10.10.100.2', domain: 'uuppo.ru', user: '270', password: '', expires: 300, keepalive: 15 },
-  audio: { mic: '', out: '', ring: '', ringtone: 0, ringVol: 70, noise: true, echo: true, agc: false },
+  audio: { mic: '', out: '', ring: '', ringtone: 0, customRingtone: '', customRingtoneName: '', ringVol: 70, noise: true, echo: true, agc: false },
 };
 function load() {
   let j = {};

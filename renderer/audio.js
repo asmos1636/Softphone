@@ -70,14 +70,19 @@ const PhoneAudio = (() => {
   }
   function push(u8, p) { if (!ctx) return; queue.push(dec(u8, p)); while (queue.length > 12) queue.shift(); }
   async function setOutput(deviceId) { if (ctx && ctx.setSinkId) await ctx.setSinkId(deviceId || '').catch(() => {}); }
-  async function stop() {
+  let stopTask = Promise.resolve();
+  function stop() {
     const oldStream = stream, oldProc = proc, oldCtx = ctx;
     stream = ctx = proc = null; muted = false; queue = []; cur = null; playing = false;
-    try { oldStream && oldStream.getTracks().forEach(t => { t.enabled = false; t.stop(); }); } catch (e) {}
-    try { oldProc && (oldProc.onaudioprocess = null, oldProc.disconnect()); } catch (e) {}
-    try { if (oldCtx && oldCtx.state !== 'closed') await oldCtx.close(); } catch (e) {}
-    // Даём Windows/драйверу завершить освобождение устройства перед повторным захватом.
-    if (oldStream) await new Promise(resolve => setTimeout(resolve, 180));
+    const release = async () => {
+      try { oldStream && oldStream.getTracks().forEach(t => { t.enabled = false; t.stop(); }); } catch (e) {}
+      try { oldProc && (oldProc.onaudioprocess = null, oldProc.disconnect()); } catch (e) {}
+      try { if (oldCtx && oldCtx.state !== 'closed') await oldCtx.close(); } catch (e) {}
+      // Последовательное освобождение исключает повторный захват до завершения закрытия драйвером.
+      if (oldStream) await new Promise(resolve => setTimeout(resolve, 250));
+    };
+    stopTask = stopTask.then(release, release);
+    return stopTask;
   }
 
   // ---- рингтоны (синтезируются, файлов не нужно) ----

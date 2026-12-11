@@ -1,6 +1,6 @@
 {
   "name": "softphone",
-  "version": "0.1.2",
+  "version": "0.1.4",
   "description": "SIP-телефон для АТС Eltex",
   "main": "main.js",
   "scripts": {

@@ -31,16 +31,17 @@ function digest(method, uri, ch, user, pass) {
   return `Digest username="${user}", realm="${ch.realm}", nonce="${ch.nonce}", uri="${uri}", response="${resp}", algorithm=MD5` +
     (qop ? `, qop=auth, cnonce="${cnonce}", nc=${nc}` : '') + (ch.opaque ? `, opaque="${ch.opaque}"` : '');
 }
-const sdpText = (ip, port, pts) => ['v=0', `o=- ${Date.now()} 1 IN IP4 ${ip}`, 's=Softphone', `c=IN IP4 ${ip}`, 't=0 0', `m=audio ${port} RTP/AVP ${pts.join(' ')}`,
-  ...pts.map(p => `a=rtpmap:${p} ${p === 8 ? 'PCMA' : 'PCMU'}/8000`), 'a=ptime:20', 'a=sendrecv', ''].join('\r\n');
+const sdpText = (ip, port, pts, direction = 'sendrecv') => ['v=0', `o=- ${Date.now()} 1 IN IP4 ${ip}`, 's=Softphone', `c=IN IP4 ${ip}`, 't=0 0', `m=audio ${port} RTP/AVP ${pts.join(' ')}`,
+  ...pts.map(p => `a=rtpmap:${p} ${p === 8 ? 'PCMA' : 'PCMU'}/8000`), 'a=ptime:20', `a=${direction}`, ''].join('\r\n');
 function parseSdp(b) {
-  if (!b) return null; let ip = null, port = 0, pts = [];
+  if (!b) return null; let ip = null, port = 0, pts = [], direction = 'sendrecv';
   for (const l of b.split(/\r?\n/)) {
     if (l.startsWith('c=')) ip = l.split(' ')[2];
     else if (l.startsWith('m=audio')) { const p = l.split(' '); port = +p[1]; pts = p.slice(3).map(Number); }
+    else if (/^a=(sendrecv|sendonly|recvonly|inactive)$/.test(l)) direction = l.slice(2);
   }
   const pt = pts.find(x => x === 8 || x === 0);
-  return port && ip && pt !== undefined ? { ip, port, pt } : null;
+  return port && ip && pt !== undefined ? { ip, port, pt, direction } : null;
 }
 function localIp(host, port) {
   return new Promise(res => {
@@ -135,10 +136,18 @@ class Sip extends EventEmitter {
   onResp(r) {
     const cid = r.h['call-id'][0], meth = r.h.cseq[0].split(/\s+/)[1];
     if (cid === this.regId && meth === 'REGISTER') return this.onRegResp(r);
-    if (meth !== 'INVITE') return;
     const c = this.call;
-    if (!c && this.ghost && cid === this.ghost.id && r.status >= 300) return this.sendAck(this.ghost, r);
-    if (c && cid === c.id && c.dir === 'out') this.onInviteResp(r, c);
+    if (meth === 'INVITE' && !c && this.ghost && cid === this.ghost.id && r.status >= 300) return this.sendAck(this.ghost, r);
+    if (!c || cid !== c.id) return;
+    if (meth === 'REFER' && c.transfer) {
+      if (r.status < 200) return;
+      clearTimeout(c.transfer.to);
+      if (r.status >= 200 && r.status < 300) { c.transfer.accepted = true; this.emit('transfer', { status: 'accepted' }); }
+      else { c.transfer = null; this.emit('transfer', { status: 'failed', reason: `${r.status} ${r.reason}` }); }
+      return;
+    }
+    if (meth === 'INVITE' && c.reinvite) return this.onReinviteResp(r, c);
+    if (meth === 'INVITE' && c.dir === 'out') this.onInviteResp(r, c);
   }
   onInviteResp(r, c) {
     const st = r.status;
@@ -166,14 +175,29 @@ class Sip extends EventEmitter {
   onReq(r) {
     const cid = r.h['call-id'][0], c = this.call, mine = c && cid === c.id;
     switch (r.method) {
-      case 'INVITE': return mine ? this.reply(r, 200, 'OK', { tag: c.localTag, body: sdpText(this.ip, this.rtpPort, [c.pt]) }) : this.onInvite(r);
+      case 'INVITE': {
+        if (!mine) return this.onInvite(r);
+        const offer = parseSdp(r.body); if (!offer) return this.reply(r, 488, 'Not Acceptable Here');
+        c.remoteRtp = offer; c.pt = offer.pt; c.remoteHeld = offer.direction === 'sendonly' || offer.direction === 'inactive';
+        this.reply(r, 200, 'OK', { tag: c.localTag, body: sdpText(this.ip, this.rtpPort, [c.pt], c.held ? 'inactive' : 'sendrecv') });
+        this.emit('remote-hold', { held: c.remoteHeld }); return;
+      }
       case 'ACK': if (mine) c.acked = true; return;
       case 'BYE': if (mine) { this.reply(r, 200, 'OK'); this.endCall('Завершён собеседником', c.dir === 'in' && !c.answered); } else this.reply(r, 481, 'Call/Transaction Does Not Exist'); return;
       case 'CANCEL':
         if (mine && c.dir === 'in' && !c.answered) { this.reply(r, 200, 'OK'); this.reply(c.invite, 487, 'Request Terminated', { tag: c.localTag }); this.endCall('Пропущен', true); }
         else this.reply(r, 481, 'Call/Transaction Does Not Exist');
         return;
-      case 'OPTIONS': case 'NOTIFY': case 'INFO': return this.reply(r, 200, 'OK');
+      case 'NOTIFY': {
+        this.reply(r, 200, 'OK');
+        if (mine && c.transfer && /(^|\\s)refer(\\s|;|$)/i.test((r.h.event || [''])[0])) {
+          const m = /SIP\/2\.0\s+(\d{3})\s*(.*)/i.exec(r.body || ''), code = m ? +m[1] : 0;
+          if (code >= 200) { const ok = code < 300; c.transfer = null; this.emit('transfer', { status: ok ? 'completed' : 'failed', reason: m[2] || `SIP ${code}` }); }
+          else this.emit('transfer', { status: 'progress', reason: m ? m[2] : 'Выполняется перевод' });
+        }
+        return;
+      }
+      case 'OPTIONS': case 'INFO': return this.reply(r, 200, 'OK');
       default: this.reply(r, 405, 'Method Not Allowed');
     }
   }
@@ -230,6 +254,51 @@ class Sip extends EventEmitter {
   decline(missed = false) {
     const c = this.call; if (!c || c.dir !== 'in' || c.answered) return;
     this.reply(c.invite, 486, 'Busy Here', { tag: c.localTag }); this.endCall(missed ? 'Не беспокоить' : 'Отклонён', missed);
+  }
+  hold() {
+    const c = this.call; if (!c || !c.answered || c.reinvite || c.held === true) return false;
+    return this.sendReinvite(c, 'inactive');
+  }
+  resume() {
+    const c = this.call; if (!c || !c.answered || c.reinvite || !c.held) return false;
+    return this.sendReinvite(c, 'sendrecv');
+  }
+  toggleHold() { const c = this.call; if (!c || !c.answered) return false; return c.held ? this.resume() : this.hold(); }
+  sendReinvite(c, direction) {
+    const tx = c.reinvite = { cseq: ++c.cseq, branch: rnd(6), direction };
+    const h = ['Via: ' + this.via(tx.branch), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
+      `To: <${c.remoteUri}>;tag=${c.remoteTag}`, 'Call-ID: ' + c.id, `CSeq: ${tx.cseq} INVITE`, this.contact(),
+      'Content-Type: application/sdp', 'User-Agent: Softphone/0.1'];
+    c.routes.forEach(r => h.push('Route: ' + r));
+    this.send(`INVITE ${c.remoteTarget} SIP/2.0`, h, sdpText(this.ip, this.rtpPort, [c.pt], direction));
+    tx.to = setTimeout(() => { if (c.reinvite === tx) { c.reinvite = null; this.emit('hold-error', { reason: 'Нет ответа на удержание' }); } }, 8000);
+    return true;
+  }
+  onReinviteResp(r, c) {
+    const tx = c.reinvite; if (r.status < 200) return;
+    clearTimeout(tx.to);
+    const h = ['Via: ' + this.via(r.status < 300 ? undefined : tx.branch), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
+      'To: ' + r.h.to[0], 'Call-ID: ' + c.id, `CSeq: ${tx.cseq} ACK`];
+    if (r.status < 300) c.routes.forEach(v => h.push('Route: ' + v));
+    this.send(`ACK ${r.status < 300 ? c.remoteTarget : c.remoteUri} SIP/2.0`, h);
+    c.reinvite = null;
+    if (r.status >= 200 && r.status < 300) {
+      const answer = parseSdp(r.body); if (answer) { c.remoteRtp = answer; c.pt = answer.pt; }
+      c.held = tx.direction === 'inactive'; this.emit('hold', { held: c.held });
+    } else this.emit('hold-error', { reason: `${r.status} ${r.reason}` });
+  }
+  transfer(number) {
+    const c = this.call; const n = String(number || '').trim();
+    if (!c || !c.answered || c.transfer || !/^[+*#0-9A-Za-z._-]{1,64}$/.test(n)) return false;
+    const tx = c.transfer = { cseq: ++c.cseq, accepted: false };
+    const target = `sip:${n}@${this.cfg.domain}`;
+    const h = ['Via: ' + this.via(), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
+      `To: <${c.remoteUri}>;tag=${c.remoteTag}`, 'Call-ID: ' + c.id, `CSeq: ${tx.cseq} REFER`, this.contact(),
+      `Refer-To: <${target}>`, `Referred-By: <${c.localUri}>`, 'Event: refer', 'Accept: message/sipfrag', 'User-Agent: Softphone/0.1'];
+    c.routes.forEach(v => h.push('Route: ' + v));
+    this.send(`REFER ${c.remoteTarget} SIP/2.0`, h);
+    tx.to = setTimeout(() => { if (c.transfer === tx) { c.transfer = null; this.emit('transfer', { status: 'failed', reason: 'Нет ответа на перевод' }); } }, 10000);
+    return true;
   }
   hangup() {
     const c = this.call; if (!c) return;

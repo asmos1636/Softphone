@@ -399,7 +399,7 @@ async function restartMeter(){const tk=++mt;const previous=stopMeter;stopMeter=n
   if(tk!==mt){await s();return}stopMeter=s;
  }catch(e){
   if(tk!==mt)return;
-  const messages={NotAllowedError:'Нет разрешения Windows на микрофон',PermissionDeniedError:'Доступ к микрофону запрещён',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другой программой',OverconstrainedError:'Выбранное устройство недоступно',SecurityError:'Windows заблокировала доступ к микрофону'};
+  const messages={NotAllowedError:'Нет разрешения Windows на микрофон',PermissionDeniedError:'Доступ к микрофону запрещён',NotFoundError:'Микрофон не найден',NotReadableError:'Windows не смогла запустить аудиовход (возможен конфликт с другим приложением или драйвером)',OverconstrainedError:'Выбранное устройство недоступно',SecurityError:'Windows заблокировала доступ к микрофону'};
   if(status)status.textContent=(messages[e.name]||'Ошибка микрофона')+' ['+(e.name||'UnknownError')+']: '+(e.message||'без дополнительных сведений');
  }
 }

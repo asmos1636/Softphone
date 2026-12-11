@@ -146,11 +146,33 @@ const PhoneAudio = (() => {
     }
   }
   async function meter(devId, cb) {
-    let s, c, tm; try { s = await navigator.mediaDevices.getUserMedia({ audio: devId ? { deviceId: { exact: devId } } : true }); } catch (e) { return () => {}; }
-    c = new AudioContext(); const an = c.createAnalyser(); an.fftSize = 512; c.createMediaStreamSource(s).connect(an);
-    const buf = new Float32Array(512);
-    tm = setInterval(() => { an.getFloatTimeDomainData(buf); let sum = 0; for (const x of buf) sum += x * x; cb(Math.min(1, Math.sqrt(sum / buf.length) * 4)); }, 80);
-    return () => { clearInterval(tm); s.getTracks().forEach(t => t.stop()); c.close(); };
+    let s, c, tm;
+    const constraints = devId ? { audio: { deviceId: { exact: devId } } } : { audio: true };
+    try { s = await navigator.mediaDevices.getUserMedia(constraints); }
+    catch (firstError) {
+      // Если сохранённый ID устройства устарел, пробуем системный микрофон.
+      if (!devId || ['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(firstError.name)) throw firstError;
+      try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+      catch (fallbackError) { throw fallbackError; }
+    }
+    try {
+      c = new AudioContext();
+      await c.resume();
+      if (c.state !== 'running') throw new Error('Аудиоконтекст измерителя не запущен: ' + c.state);
+      const an = c.createAnalyser(); an.fftSize = 512;
+      c.createMediaStreamSource(s).connect(an);
+      const buf = new Float32Array(512);
+      tm = setInterval(() => {
+        an.getFloatTimeDomainData(buf);
+        let sum = 0; for (const x of buf) sum += x * x;
+        cb(Math.min(1, Math.sqrt(sum / buf.length) * 8));
+      }, 80);
+      return () => { clearInterval(tm); s.getTracks().forEach(t => t.stop()); c.close(); };
+    } catch (e) {
+      s.getTracks().forEach(t => t.stop());
+      if (c) c.close();
+      throw e;
+    }
   }
   return { ...codec, start, push, stop, setOutput, setMute: m => { muted = m; }, ring, ringFile, previewFile, ringback, stopRing, preview, beep, endTone, devices, meter, tones: RT.map(x => x.n) };
 })();

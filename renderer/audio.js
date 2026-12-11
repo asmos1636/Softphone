@@ -31,7 +31,7 @@ const PhoneAudio = (() => {
   // ---- звонок: микрофон -> RTP, RTP -> динамик ----
   let ctx, stream, proc, pt = 8, muted = false, queue = [], cur = null, idx = 0, playing = false, onPacket = null;
   async function start(o) {
-    stop(); pt = o.pt || 8; onPacket = o.onPacket; queue = []; cur = null; playing = false;
+    await stop(); pt = o.pt || 8; onPacket = o.onPacket; queue = []; cur = null; playing = false;
     ctx = new AudioContext({ sampleRate: 8000, latencyHint: 'interactive' });
     // Звонок начинается из SIP-события, а не напрямую из клика; Chromium
     // может оставить AudioContext suspended из-за autoplay policy.
@@ -70,11 +70,14 @@ const PhoneAudio = (() => {
   }
   function push(u8, p) { if (!ctx) return; queue.push(dec(u8, p)); while (queue.length > 12) queue.shift(); }
   async function setOutput(deviceId) { if (ctx && ctx.setSinkId) await ctx.setSinkId(deviceId || '').catch(() => {}); }
-  function stop() {
-    try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
-    try { proc && (proc.onaudioprocess = null, proc.disconnect()); } catch (e) {}
-    try { ctx && ctx.close(); } catch (e) {}
-    ctx = stream = proc = null; muted = false;
+  async function stop() {
+    const oldStream = stream, oldProc = proc, oldCtx = ctx;
+    stream = ctx = proc = null; muted = false; queue = []; cur = null; playing = false;
+    try { oldStream && oldStream.getTracks().forEach(t => { t.enabled = false; t.stop(); }); } catch (e) {}
+    try { oldProc && (oldProc.onaudioprocess = null, oldProc.disconnect()); } catch (e) {}
+    try { if (oldCtx && oldCtx.state !== 'closed') await oldCtx.close(); } catch (e) {}
+    // Даём Windows/драйверу завершить освобождение устройства перед повторным захватом.
+    if (oldStream) await new Promise(resolve => setTimeout(resolve, 180));
   }
 
   // ---- рингтоны (синтезируются, файлов не нужно) ----
@@ -167,10 +170,17 @@ const PhoneAudio = (() => {
         let sum = 0; for (const x of buf) sum += x * x;
         cb(Math.min(1, Math.sqrt(sum / buf.length) * 8));
       }, 80);
-      return () => { clearInterval(tm); s.getTracks().forEach(t => t.stop()); c.close(); };
+      let released = false;
+      return async () => {
+        if (released) return;
+        released = true; clearInterval(tm);
+        try { s.getTracks().forEach(t => { t.enabled = false; t.stop(); }); } catch (e) {}
+        try { if (c && c.state !== 'closed') await c.close(); } catch (e) {}
+        await new Promise(resolve => setTimeout(resolve, 180));
+      };
     } catch (e) {
-      s.getTracks().forEach(t => t.stop());
-      if (c) c.close();
+      try { s.getTracks().forEach(t => { t.enabled = false; t.stop(); }); } catch (ignored) {}
+      if (c && c.state !== 'closed') await c.close().catch(() => {});
       throw e;
     }
   }

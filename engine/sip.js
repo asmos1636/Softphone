@@ -168,7 +168,7 @@ class Sip extends EventEmitter {
     switch (r.method) {
       case 'INVITE': return mine ? this.reply(r, 200, 'OK', { tag: c.localTag, body: sdpText(this.ip, this.rtpPort, [c.pt]) }) : this.onInvite(r);
       case 'ACK': if (mine) c.acked = true; return;
-      case 'BYE': if (mine) { this.reply(r, 200, 'OK'); this.endCall('Завершён собеседником'); } else this.reply(r, 481, 'Call/Transaction Does Not Exist'); return;
+      case 'BYE': if (mine) { this.reply(r, 200, 'OK'); this.endCall('Завершён собеседником', c.dir === 'in' && !c.answered); } else this.reply(r, 481, 'Call/Transaction Does Not Exist'); return;
       case 'CANCEL':
         if (mine && c.dir === 'in' && !c.answered) { this.reply(r, 200, 'OK'); this.reply(c.invite, 487, 'Request Terminated', { tag: c.localTag }); this.endCall('Пропущен', true); }
         else this.reply(r, 481, 'Call/Transaction Does Not Exist');

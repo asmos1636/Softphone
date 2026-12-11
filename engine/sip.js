@@ -1,0 +1,260 @@
+'use strict';
+// Минимальный SIP-клиент (UDP, G.711) для работы с АТС: регистрация с digest-авторизацией,
+// входящие и исходящие звонки, RTP. Один звонок одновременно.
+const dgram = require('dgram'), crypto = require('crypto'), { EventEmitter } = require('events');
+const md5 = s => crypto.createHash('md5').update(s).digest('hex');
+const rnd = n => crypto.randomBytes(n).toString('hex');
+const COMPACT = { v: 'via', f: 'from', t: 'to', i: 'call-id', m: 'contact', c: 'content-type', l: 'content-length' };
+const RU = { 486: 'Занято', 600: 'Занято', 603: 'Отклонено', 404: 'Номер не найден', 480: 'Недоступен', 487: 'Отменено', 408: 'Нет ответа', 503: 'АТС недоступна', 403: 'Запрещено' };
+
+function parse(buf) {
+  const txt = buf.toString('utf8'), i = txt.indexOf('\r\n\r\n');
+  const lines = (i < 0 ? txt : txt.slice(0, i)).split('\r\n'), first = lines.shift(), body = i < 0 ? '' : txt.slice(i + 4), h = {};
+  for (const l of lines) {
+    const k = l.indexOf(':'); if (k < 0) continue;
+    let n = l.slice(0, k).trim().toLowerCase(); n = COMPACT[n] || n;
+    (h[n] = h[n] || []).push(l.slice(k + 1).trim());
+  }
+  const m = /^SIP\/2\.0 (\d+) ?(.*)$/.exec(first);
+  if (m) return { status: +m[1], reason: m[2], h, body };
+  const p = first.split(' '); return { method: p[0], uri: p[1], h, body };
+}
+const tagOf = s => (/;\s*tag=([^;>\s]+)/.exec(s) || [])[1];
+const uriOf = s => { const m = /<([^>]+)>/.exec(s); return (m ? m[1] : s.split(';')[0]).trim(); };
+const userOf = u => (/sips?:([^@;>]+)@/.exec(u) || [])[1];
+const nameOf = s => { const m = /^\s*"?([^"<]*?)"?\s*</.exec(s); return m ? m[1].trim() : ''; };
+function parseAuth(s) { const o = {}; (s || '').replace(/(\w+)=(?:"([^"]*)"|([^,\s]+))/g, (_, k, a, b) => { o[k.toLowerCase()] = a !== undefined ? a : b; }); return o; }
+function digest(method, uri, ch, user, pass) {
+  const ha1 = md5(`${user}:${ch.realm}:${pass}`), ha2 = md5(`${method}:${uri}`);
+  const qop = ch.qop && ch.qop.split(',').map(s => s.trim()).includes('auth') ? 'auth' : null, cnonce = rnd(4), nc = '00000001';
+  const resp = qop ? md5(`${ha1}:${ch.nonce}:${nc}:${cnonce}:${qop}:${ha2}`) : md5(`${ha1}:${ch.nonce}:${ha2}`);
+  return `Digest username="${user}", realm="${ch.realm}", nonce="${ch.nonce}", uri="${uri}", response="${resp}", algorithm=MD5` +
+    (qop ? `, qop=auth, cnonce="${cnonce}", nc=${nc}` : '') + (ch.opaque ? `, opaque="${ch.opaque}"` : '');
+}
+const sdpText = (ip, port, pts) => ['v=0', `o=- ${Date.now()} 1 IN IP4 ${ip}`, 's=Softphone', `c=IN IP4 ${ip}`, 't=0 0', `m=audio ${port} RTP/AVP ${pts.join(' ')}`,
+  ...pts.map(p => `a=rtpmap:${p} ${p === 8 ? 'PCMA' : 'PCMU'}/8000`), 'a=ptime:20', 'a=sendrecv', ''].join('\r\n');
+function parseSdp(b) {
+  if (!b) return null; let ip = null, port = 0, pts = [];
+  for (const l of b.split(/\r?\n/)) {
+    if (l.startsWith('c=')) ip = l.split(' ')[2];
+    else if (l.startsWith('m=audio')) { const p = l.split(' '); port = +p[1]; pts = p.slice(3).map(Number); }
+  }
+  const pt = pts.find(x => x === 8 || x === 0);
+  return port && ip && pt !== undefined ? { ip, port, pt } : null;
+}
+function localIp(host, port) {
+  return new Promise(res => {
+    const s = dgram.createSocket('udp4');
+    s.on('error', () => { try { s.close(); } catch (e) {} res('127.0.0.1'); });
+    s.connect(port, host, () => { const a = s.address().address; s.close(); res(a); });
+  });
+}
+
+class Sip extends EventEmitter {
+  constructor() { super(); this.call = null; this.ghost = null; this.registered = false; }
+
+  async start(cfg) {
+    this.stop(); this.cfg = cfg; this.cfg.login = cfg.login || cfg.user;
+    const [host, port] = cfg.server.split(':'); this.host = host; this.port = +port || 5060;
+    this.ip = await localIp(this.host, this.port);
+    this.sock = dgram.createSocket('udp4');
+    this.sock.on('message', m => { if (m.length > 20) this.onSip(m); });
+    this.sock.on('error', e => this.regFail('сокет: ' + e.message));
+    await new Promise(r => this.sock.bind(0, r));
+    this.sport = this.sock.address().port;
+    await this.openRtp();
+    this.regId = rnd(8) + '@' + this.ip; this.regTag = rnd(4); this.regCseq = 0; this.regTried = false;
+    this.doRegister();
+    this.ka = setInterval(() => this.raw('\r\n\r\n'), (cfg.keepalive || 15) * 1000);
+  }
+  stop() {
+    for (const t of ['regTo', 'regTimer']) clearTimeout(this[t]);
+    clearInterval(this.ka);
+    for (const s of ['sock', 'rtp']) { try { this[s] && this[s].close(); } catch (e) {} this[s] = null; }
+    if (this.call) { clearTimeout(this.call.to); this.call = null; }
+    this.registered = false;
+  }
+  openRtp() {
+    return new Promise((res, rej) => {
+      const attempt = p => {
+        const s = dgram.createSocket('udp4');
+        s.once('error', () => { try { s.close(); } catch (e) {} p < 16600 ? attempt(p + 2) : rej(new Error('нет свободного RTP-порта')); });
+        s.bind(p, () => { s.removeAllListeners('error'); this.rtp = s; this.rtpPort = p; s.on('message', m => this.onRtp(m)); res(); });
+      };
+      attempt(16000 + 2 * Math.floor(Math.random() * 100));
+    });
+  }
+
+  // ---- отправка ----
+  raw(d) { if (this.sock) this.sock.send(Buffer.from(d), this.port, this.host); }
+  send(start, h, body = '') { const s = [start, ...h, `Content-Length: ${Buffer.byteLength(body)}`, '', body].join('\r\n'); this.raw(s); return s; }
+  via(b) { return `SIP/2.0/UDP ${this.ip}:${this.sport};rport;branch=z9hG4bK${b || rnd(6)}`; }
+  contact() { return `Contact: <sip:${this.cfg.user}@${this.ip}:${this.sport}>`; }
+  reply(req, status, reason, o = {}) {
+    const to = req.h.to[0];
+    const h = [...req.h.via.map(v => 'Via: ' + v), 'From: ' + req.h.from[0], 'To: ' + to + (o.tag && !/;\s*tag=/.test(to) ? ';tag=' + o.tag : ''),
+      'Call-ID: ' + req.h['call-id'][0], 'CSeq: ' + req.h.cseq[0], 'User-Agent: Softphone/0.1'];
+    if (req.method === 'INVITE') { h.push(this.contact()); (req.h['record-route'] || []).forEach(v => h.push('Record-Route: ' + v)); }
+    if (o.body) h.push('Content-Type: application/sdp');
+    return this.send(`SIP/2.0 ${status} ${reason}`, h, o.body || '');
+  }
+
+  // ---- регистрация ----
+  doRegister(authHdr, exp) {
+    const c = this.cfg, uri = 'sip:' + c.domain, from = `<sip:${c.user}@${c.domain}>`;
+    this.regReq = { uri, exp: exp !== undefined ? exp : (c.expires || 300) };
+    const h = ['Via: ' + this.via(), 'Max-Forwards: 70', `From: ${from};tag=${this.regTag}`, 'To: ' + from, 'Call-ID: ' + this.regId,
+      `CSeq: ${++this.regCseq} REGISTER`, this.contact(), 'Expires: ' + this.regReq.exp, 'User-Agent: Softphone/0.1'];
+    if (authHdr) h.push(authHdr);
+    this.send(`REGISTER ${uri} SIP/2.0`, h);
+    clearTimeout(this.regTo); this.regTo = setTimeout(() => this.regFail('нет ответа от АТС'), 6000);
+  }
+  onRegResp(r) {
+    if (r.status < 200) return;
+    clearTimeout(this.regTo);
+    if (r.status === 401 || r.status === 407) {
+      if (this.regTried) return this.regFail('неверный логин или пароль');
+      this.regTried = true;
+      const prx = r.status === 407, ch = parseAuth((r.h[prx ? 'proxy-authenticate' : 'www-authenticate'] || [''])[0]);
+      return this.doRegister(`${prx ? 'Proxy-Authorization' : 'Authorization'}: ${digest('REGISTER', this.regReq.uri, ch, this.cfg.login, this.cfg.password)}`, this.regReq.exp);
+    }
+    if (r.status !== 200) return this.regFail(`${r.status} ${r.reason}`);
+    const cm = /expires=(\d+)/.exec((r.h.contact || [''])[0]), exp = cm ? +cm[1] : +(r.h.expires || [this.regReq.exp])[0];
+    if (!this.registered) { this.registered = true; this.emit('registered'); }
+    this.regTried = false;
+    this.regTimer = setTimeout(() => { this.regTried = false; this.doRegister(); }, Math.max(20, exp * 0.8) * 1000);
+  }
+  regFail(reason) {
+    clearTimeout(this.regTo); clearTimeout(this.regTimer); this.registered = false;
+    this.emit('unregistered', reason);
+    this.regTimer = setTimeout(() => { this.regTried = false; this.doRegister(); }, 15000);
+  }
+
+  // ---- входящие сообщения ----
+  onSip(m) { const r = parse(m); if (!r.h['call-id'] || !r.h.cseq) return; r.status ? this.onResp(r) : this.onReq(r); }
+  onResp(r) {
+    const cid = r.h['call-id'][0], meth = r.h.cseq[0].split(/\s+/)[1];
+    if (cid === this.regId && meth === 'REGISTER') return this.onRegResp(r);
+    if (meth !== 'INVITE') return;
+    const c = this.call;
+    if (!c && this.ghost && cid === this.ghost.id && r.status >= 300) return this.sendAck(this.ghost, r);
+    if (c && cid === c.id && c.dir === 'out') this.onInviteResp(r, c);
+  }
+  onInviteResp(r, c) {
+    const st = r.status;
+    if (st < 200) {
+      const sdp = parseSdp(r.body); if (sdp && !c.remoteRtp) { c.remoteRtp = sdp; c.pt = sdp.pt; }
+      return this.emit('ringing', { early: !!sdp, pt: c.pt });
+    }
+    if (st < 300) {
+      c.remoteTag = tagOf(r.h.to[0]); c.remoteTarget = uriOf((r.h.contact || [r.h.to[0]])[0]);
+      c.routes = (r.h['record-route'] || []).slice().reverse();
+      const sdp = parseSdp(r.body); if (sdp) { c.remoteRtp = sdp; c.pt = sdp.pt; }
+      this.sendAck(c);
+      if (c.cancelled) { this.sendBye(c); return this.endCall('cancelled'); }
+      if (!c.answered) { c.answered = true; this.startRtpState(c); this.emit('answered', { pt: c.pt }); }
+      return;
+    }
+    this.sendAck(c, r);
+    if ((st === 401 || st === 407) && !c.authTried) {
+      c.authTried = true; c.cseq++;
+      const prx = st === 407, ch = parseAuth((r.h[prx ? 'proxy-authenticate' : 'www-authenticate'] || [''])[0]);
+      return this.sendInvite(c, `${prx ? 'Proxy-Authorization' : 'Authorization'}: ${digest('INVITE', c.remoteUri, ch, this.cfg.login, this.cfg.password)}`);
+    }
+    this.endCall(RU[st] || `Ошибка ${st}`);
+  }
+  onReq(r) {
+    const cid = r.h['call-id'][0], c = this.call, mine = c && cid === c.id;
+    switch (r.method) {
+      case 'INVITE': return mine ? this.reply(r, 200, 'OK', { tag: c.localTag, body: sdpText(this.ip, this.rtpPort, [c.pt]) }) : this.onInvite(r);
+      case 'ACK': if (mine) c.acked = true; return;
+      case 'BYE': if (mine) { this.reply(r, 200, 'OK'); this.endCall('Завершён собеседником'); } else this.reply(r, 481, 'Call/Transaction Does Not Exist'); return;
+      case 'CANCEL':
+        if (mine && c.dir === 'in' && !c.answered) { this.reply(r, 200, 'OK'); this.reply(c.invite, 487, 'Request Terminated', { tag: c.localTag }); this.endCall('Пропущен', true); }
+        else this.reply(r, 481, 'Call/Transaction Does Not Exist');
+        return;
+      case 'OPTIONS': case 'NOTIFY': case 'INFO': return this.reply(r, 200, 'OK');
+      default: this.reply(r, 405, 'Method Not Allowed');
+    }
+  }
+  onInvite(r) {
+    if (this.call) return this.reply(r, 486, 'Busy Here');
+    const from = r.h.from[0], sdp = parseSdp(r.body);
+    if (!sdp) return this.reply(r, 488, 'Not Acceptable Here');
+    const c = this.call = { dir: 'in', id: r.h['call-id'][0], localTag: rnd(4), remoteTag: tagOf(from), cseq: 1, invite: r, localUri: uriOf(r.h.to[0]),
+      remoteUri: uriOf(from), remoteTarget: uriOf((r.h.contact || [from])[0]), routes: (r.h['record-route'] || []).slice(), remoteRtp: sdp, pt: sdp.pt,
+      number: userOf(uriOf(from)) || '', name: nameOf(from) };
+    this.reply(r, 180, 'Ringing', { tag: c.localTag });
+    this.emit('incoming', { number: c.number, name: c.name || c.number, pt: c.pt });
+  }
+
+  // ---- управление звонком ----
+  callTo(number) {
+    if (this.call) return;
+    if (!this.registered) return this.emit('ended', { reason: 'Нет связи с АТС', dir: 'out', number });
+    const c = this.call = { dir: 'out', id: rnd(8) + '@' + this.ip, localTag: rnd(4), cseq: 1, localUri: `sip:${this.cfg.user}@${this.cfg.domain}`,
+      remoteUri: `sip:${number}@${this.cfg.domain}`, routes: [], number };
+    this.sendInvite(c);
+    c.to = setTimeout(() => { if (this.call === c && !c.answered) this.hangup(); }, 60000);
+  }
+  sendInvite(c, authHdr) {
+    c.branch = rnd(6);
+    const h = ['Via: ' + this.via(c.branch), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`, `To: <${c.remoteUri}>`, 'Call-ID: ' + c.id,
+      `CSeq: ${c.cseq} INVITE`, this.contact(), 'Content-Type: application/sdp', 'User-Agent: Softphone/0.1'];
+    if (authHdr) h.push(authHdr);
+    this.send(`INVITE ${c.remoteUri} SIP/2.0`, h, sdpText(this.ip, this.rtpPort, [8, 0]));
+  }
+  sendAck(c, resp) {
+    const h = ['Via: ' + this.via(resp ? c.branch : undefined), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
+      'To: ' + (resp ? resp.h.to[0] : `<${c.remoteUri}>;tag=${c.remoteTag}`), 'Call-ID: ' + c.id, `CSeq: ${c.cseq} ACK`];
+    if (!resp) c.routes.forEach(r => h.push('Route: ' + r));
+    this.send(`ACK ${resp ? c.remoteUri : c.remoteTarget} SIP/2.0`, h);
+  }
+  sendBye(c) {
+    const h = ['Via: ' + this.via(), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`, `To: <${c.remoteUri}>;tag=${c.remoteTag}`,
+      'Call-ID: ' + c.id, `CSeq: ${++c.cseq} BYE`, 'User-Agent: Softphone/0.1'];
+    c.routes.forEach(r => h.push('Route: ' + r));
+    this.send(`BYE ${c.remoteTarget} SIP/2.0`, h);
+  }
+  sendCancel(c) {
+    this.send(`CANCEL ${c.remoteUri} SIP/2.0`, ['Via: ' + this.via(c.branch), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
+      `To: <${c.remoteUri}>`, 'Call-ID: ' + c.id, `CSeq: ${c.cseq} CANCEL`]);
+  }
+  answer() {
+    const c = this.call; if (!c || c.dir !== 'in' || c.answered) return;
+    c.answered = true; this.startRtpState(c);
+    const ok = this.reply(c.invite, 200, 'OK', { tag: c.localTag, body: sdpText(this.ip, this.rtpPort, [c.pt]) });
+    let n = 0; const iv = setInterval(() => { if (c.acked || this.call !== c || ++n > 6) return clearInterval(iv); this.raw(ok); }, 500);
+    this.emit('answered', { pt: c.pt });
+  }
+  decline() {
+    const c = this.call; if (!c || c.dir !== 'in' || c.answered) return;
+    this.reply(c.invite, 486, 'Busy Here', { tag: c.localTag }); this.endCall('Отклонён');
+  }
+  hangup() {
+    const c = this.call; if (!c) return;
+    if (c.dir === 'in' && !c.answered) return this.decline();
+    if (c.answered) { this.sendBye(c); return this.endCall('Завершён'); }
+    c.cancelled = true; this.sendCancel(c); this.endCall('Отменено');
+  }
+  endCall(reason, missed = false) {
+    const c = this.call; if (!c) return;
+    clearTimeout(c.to); this.call = null; this.ghost = c.dir === 'out' && !c.answered ? c : null;
+    this.emit('ended', { reason, missed, dir: c.dir, number: c.number, answered: !!c.answered });
+  }
+
+  // ---- RTP ----
+  startRtpState(c) { c.seq = crypto.randomBytes(2).readUInt16BE(0); c.ts = crypto.randomBytes(4).readUInt32BE(0); c.ssrc = crypto.randomBytes(4).readUInt32BE(0); }
+  sendRtp(payload) {
+    const c = this.call; if (!c || !c.answered || !c.remoteRtp || !this.rtp) return;
+    const h = Buffer.alloc(12); h[0] = 0x80; h[1] = c.pt; h.writeUInt16BE(c.seq = (c.seq + 1) & 0xffff, 2);
+    h.writeUInt32BE(c.ts = (c.ts + payload.length) >>> 0, 4); h.writeUInt32BE(c.ssrc, 8);
+    this.rtp.send(Buffer.concat([h, payload]), c.remoteRtp.port, c.remoteRtp.ip);
+  }
+  onRtp(m) {
+    const c = this.call; if (!c || m.length < 13 || (m[1] & 0x7f) !== c.pt) return;
+    let off = 12 + (m[0] & 0x0f) * 4; if (m[0] & 0x10) off += 4 + m.readUInt16BE(off + 2) * 4;
+    this.emit('rtp', m.subarray(off), c.pt);
+  }
+}
+module.exports = { Sip, parse, parseAuth, digest, sdpText, parseSdp };

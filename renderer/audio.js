@@ -1,0 +1,110 @@
+// Звук: микрофон, динамик, рингтоны и кодеки G.711 (PCMA/PCMU)
+const PhoneAudio = (() => {
+  // ---- G.711 ----
+  const segA = [0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF], segU = [0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF];
+  const seg = (v, t) => { for (let i = 0; i < 8; i++) if (v <= t[i]) return i; return 8; };
+  function lin2alaw(p) {
+    p >>= 3; let mask; if (p >= 0) mask = 0xD5; else { mask = 0x55; p = -p - 1; }
+    const s = seg(p, segA); if (s >= 8) return 0x7F ^ mask;
+    return (((s << 4) | (s < 2 ? (p >> 1) & 15 : (p >> s) & 15)) ^ mask) & 0xff;
+  }
+  function lin2ulaw(p) {
+    p >>= 2; let mask; if (p < 0) { p = -p; mask = 0x7F; } else mask = 0xFF;
+    if (p > 8159) p = 8159; p += 0x21; const s = seg(p, segU);
+    if (s >= 8) return 0x7F ^ mask;
+    return (((s << 4) | ((p >> (s + 1)) & 15)) ^ mask) & 0xff;
+  }
+  function alaw2lin(a) {
+    a ^= 0x55; let t = (a & 15) << 4; const s = (a & 0x70) >> 4;
+    if (s === 0) t += 8; else if (s === 1) t += 0x108; else { t += 0x108; t <<= s - 1; }
+    return (a & 0x80) ? t : -t;
+  }
+  function ulaw2lin(u) { u = ~u & 0xff; let t = ((u & 15) << 3) + 0x84; t <<= (u & 0x70) >> 4; return (u & 0x80) ? 0x84 - t : t - 0x84; }
+  const DEC = { 8: new Float32Array(256), 0: new Float32Array(256) };
+  for (let i = 0; i < 256; i++) { DEC[8][i] = alaw2lin(i) / 32768; DEC[0][i] = ulaw2lin(i) / 32768; }
+  const enc = (f, pt) => { const o = new Uint8Array(f.length), fn = pt === 8 ? lin2alaw : lin2ulaw;
+    for (let i = 0; i < f.length; i++) o[i] = fn(Math.max(-32768, Math.min(32767, Math.round(f[i] * 32767)))); return o; };
+  const dec = (u8, pt) => { const o = new Float32Array(u8.length), t = DEC[pt]; for (let i = 0; i < u8.length; i++) o[i] = t[u8[i]]; return o; };
+  const codec = { lin2alaw, lin2ulaw, alaw2lin, ulaw2lin, enc, dec };
+  if (typeof window === 'undefined') return codec;
+
+  // ---- звонок: микрофон -> RTP, RTP -> динамик ----
+  let ctx, stream, proc, pt = 8, muted = false, queue = [], cur = null, idx = 0, playing = false, onPacket = null;
+  async function start(o) {
+    stop(); pt = o.pt || 8; onPacket = o.onPacket; queue = []; cur = null; playing = false;
+    ctx = new AudioContext({ sampleRate: 8000, latencyHint: 'interactive' });
+    if (o.out && ctx.setSinkId) await ctx.setSinkId(o.out).catch(() => {});
+    const audio = { echoCancellation: o.echo !== false, noiseSuppression: o.noise !== false, autoGainControl: !!o.agc, channelCount: 1 };
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...(o.mic ? { deviceId: { exact: o.mic } } : {}) } }); }
+    catch (e) { stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+    const src = ctx.createMediaStreamSource(stream); proc = ctx.createScriptProcessor(512, 1, 1);
+    let cap = [];
+    proc.onaudioprocess = e => {
+      const inp = e.inputBuffer.getChannelData(0), out = e.outputBuffer.getChannelData(0);
+      for (let i = 0; i < inp.length; i++) { cap.push(muted ? 0 : inp[i]); if (cap.length === 160) { onPacket && onPacket(enc(cap, pt)); cap = []; } }
+      for (let i = 0; i < out.length; i++) {
+        if (!playing) { if (queue.length >= 3) playing = true; else { out[i] = 0; continue; } }
+        if (!cur || idx >= cur.length) { cur = queue.shift(); idx = 0; if (!cur) { playing = false; out[i] = 0; continue; } }
+        out[i] = cur[idx++];
+      }
+    };
+    src.connect(proc); proc.connect(ctx.destination);
+  }
+  function push(u8, p) { if (!ctx) return; queue.push(dec(u8, p)); while (queue.length > 12) queue.shift(); }
+  function stop() {
+    try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    try { proc && (proc.onaudioprocess = null, proc.disconnect()); } catch (e) {}
+    try { ctx && ctx.close(); } catch (e) {}
+    ctx = stream = proc = null; muted = false;
+  }
+
+  // ---- рингтоны (синтезируются, файлов не нужно) ----
+  const RT = [
+    { n: 'Классика', s: [[[440, 480], .4, .2], [[440, 480], .4, 2.2]] },
+    { n: 'Мягкий', s: [[[523], .5, .15], [[659], .5, .15], [[784], .7, 1.6]] },
+    { n: 'Офис', s: [[[900, 1100], .12, .08], [[900, 1100], .12, .08], [[900, 1100], .12, .08], [[900, 1100], .12, 1.8]] },
+    { n: 'Колокольчик', s: [[[880, 1760], 1, .3, 1], [[1175, 2350], 1.2, 1.8, 1]] },
+  ];
+  const BACK = [[[425], 1, 4]];
+  let rctx, rtimer, rstop;
+  async function loop(seq, dev, vol) {
+    stopRing(); rctx = new AudioContext(); if (dev && rctx.setSinkId) await rctx.setSinkId(dev).catch(() => {}); await rctx.resume().catch(() => {});
+    const c = rctx, cyc = seq.reduce((a, x) => a + x[1] + x[2], 0), v = Math.max(0, Math.min(1, vol / 100)) * 0.22;
+    const run = () => { let t = c.currentTime + .02;
+      for (const [fr, on, off, decay] of seq) {
+        for (const f of fr) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination);
+          g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .02);
+          if (decay) g.gain.exponentialRampToValueAtTime(0.001, t + on); else { g.gain.setValueAtTime(v, t + on - .03); g.gain.linearRampToValueAtTime(0, t + on); }
+          o.start(t); o.stop(t + on + .05); }
+        t += on + off; } };
+    run(); rtimer = setInterval(run, cyc * 1000);
+  }
+  function stopRing() { clearInterval(rtimer); clearTimeout(rstop); try { rctx && rctx.close(); } catch (e) {} rctx = null; }
+  const ring = (i, dev, vol) => loop(RT[i] ? RT[i].s : RT[0].s, dev, vol);
+  const ringback = dev => loop(BACK, dev, 60);
+  const preview = (i, dev, vol) => { ring(i, dev, vol); rstop = setTimeout(stopRing, 3500); };
+  const beep = dev => { loop([[[660], .25, .1], [[880], .35, 0]], dev, 70); rstop = setTimeout(stopRing, 900); };
+  // Однократный сигнал отбоя. Контекст явно возобновляется:
+  // Chromium/Electron может создать AudioContext в состоянии suspended.
+  async function endTone(dev) {
+    await loop([[[480], .18, .07], [[320], .28, 0]], dev, 65);
+    clearInterval(rtimer); // сигнал отбоя не должен повторяться циклически
+    rstop = setTimeout(stopRing, 850);
+  }
+
+  // ---- устройства и уровень микрофона ----
+  async function devices() {
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch (e) {}
+    const d = await navigator.mediaDevices.enumerateDevices();
+    return { mic: d.filter(x => x.kind === 'audioinput'), out: d.filter(x => x.kind === 'audiooutput') };
+  }
+  async function meter(devId, cb) {
+    let s, c, tm; try { s = await navigator.mediaDevices.getUserMedia({ audio: devId ? { deviceId: { exact: devId } } : true }); } catch (e) { return () => {}; }
+    c = new AudioContext(); const an = c.createAnalyser(); an.fftSize = 512; c.createMediaStreamSource(s).connect(an);
+    const buf = new Float32Array(512);
+    tm = setInterval(() => { an.getFloatTimeDomainData(buf); let sum = 0; for (const x of buf) sum += x * x; cb(Math.min(1, Math.sqrt(sum / buf.length) * 4)); }, 80);
+    return () => { clearInterval(tm); s.getTracks().forEach(t => t.stop()); c.close(); };
+  }
+  return { ...codec, start, push, stop, setMute: m => { muted = m; }, ring, ringback, stopRing, preview, beep, endTone, devices, meter, tones: RT.map(x => x.n) };
+})();
+if (typeof module !== 'undefined') module.exports = PhoneAudio;

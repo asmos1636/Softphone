@@ -1,0 +1,36 @@
+{
+  "name": "softphone",
+  "version": "0.1.0",
+  "description": "SIP-телефон для АТС Eltex",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "test": "node test/smoke.js"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "ru.uuppo.softphone",
+    "productName": "Softphone",
+    "files": [
+      "main.js",
+      "preload.js",
+      "settings.js",
+      "engine/**",
+      "renderer/**",
+      "build/*.png"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
+  }
+}

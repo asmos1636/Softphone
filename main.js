@@ -1,0 +1,113 @@
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session } = require('electron');
+const path = require('path');
+const engine = require('./engine');
+const settings = require('./settings');
+let cfg, lastReg = { ok: false, reason: 'Подключение…' };
+const MASK = '••••••••';
+
+const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', n));
+const st = { dnd: false, mute: false, reg: false, missed: 0 };
+let win, tray, quitting = false, autoShown = false;
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => showWin());
+  app.whenReady().then(init);
+}
+
+function init() {
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media'));
+  session.defaultSession.setPermissionCheckHandler(() => true);
+  cfg = settings.load();
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
+
+  win = new BrowserWindow({
+    width: 380, height: 680, minWidth: 380, maxWidth: 380, minHeight: 680, maxHeight: 680,
+    maximizable: false, fullscreenable: false, frame: false, show: false,
+    backgroundColor: '#101426', icon: icon('icon.png'),   // непрозрачное окно: углы скругляет сама Windows 11
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
+  // Крестик не закрывает программу, а убирает окно в трей
+  win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
+
+  tray = new Tray(icon('tray-gray.png'));
+  tray.on('click', () => (win.isVisible() ? win.hide() : showWin()));
+  updateTray();
+
+  const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
+  const sendReg = d => { lastReg = d; st.reg = d.ok; updateTray(); send('reg', d); };
+  engine.on('registered', () => sendReg({ ok: true }));
+  engine.on('unregistered', reason => sendReg({ ok: false, reason }));
+  engine.on('incoming', call => {
+    if (st.dnd) { engine.decline(); st.missed++; updateTray(); return; }
+    autoShown = !win.isVisible();
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.showInactive();                       // выезжает из трея, не забирая фокус
+    send('incoming', { ...call, mute: st.mute });
+  });
+  engine.on('ringing', d => send('call:state', { s: 'ringing', ...d }));
+  engine.on('answered', d => send('call:state', { s: 'answered', ...d }));
+  engine.on('ended', d => {
+    if (d.missed) { st.missed++; updateTray(); }
+    send('call:state', { s: 'ended', ...d });
+    hideIfAuto();                              // после звонка окно, выезжавшее из трея, уходит обратно
+  });
+  engine.on('rtp', (p, pt) => send('rtp', { pt, data: new Uint8Array(p) }));
+  startEngine();
+}
+
+function startEngine() {
+  const a = cfg.account;
+  if (!a.server || !a.domain || !a.user || !a.password) { engine.stop(); lastReg = { ok: false, reason: 'Укажите пароль в настройках' }; st.reg = false; updateTray(); win.webContents.send('reg', lastReg); return; }
+  lastReg = { ok: false, reason: 'Подключение…' };
+  engine.start(a).catch(e => { lastReg = { ok: false, reason: e.message }; win.webContents.send('reg', lastReg); });
+}
+
+function showWin() {
+  st.missed = 0; updateTray();
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+
+function updateTray() {
+  tray.setImage(icon(st.dnd ? 'tray-orange.png' : st.reg ? 'tray-green.png' : 'tray-gray.png'));
+  tray.setToolTip('Softphone · 270' + (st.missed ? ' · пропущено: ' + st.missed : ''));
+  const items = [
+    { label: 'Открыть', click: showWin },
+    { type: 'separator' },
+    { label: 'Не беспокоить', type: 'checkbox', checked: st.dnd, click: m => { st.dnd = m.checked; win.webContents.send('set-dnd', st.dnd); updateTray(); } },
+    { label: 'Без звонка', type: 'checkbox', checked: st.mute, click: m => { st.mute = m.checked; win.webContents.send('set-mute', st.mute); } },
+  ];
+  items.push({ type: 'separator' }, { label: 'Выход', click: () => { quitting = true; app.quit(); } });
+  tray.setContextMenu(Menu.buildFromTemplate(items));
+}
+
+function hideIfAuto() {
+  win.setAlwaysOnTop(false);
+  if (autoShown) { win.hide(); autoShown = false; }
+}
+
+ipcMain.on('win:minimize', () => win.minimize());
+ipcMain.on('win:hide', () => win.hide());
+ipcMain.on('state', (_, s) => { Object.assign(st, s); updateTray(); });
+ipcMain.on('call:start', (_, n) => engine.callTo(String(n)));
+ipcMain.on('call:answer', () => { engine.answer(); win.setAlwaysOnTop(false); });
+ipcMain.on('call:decline', () => engine.decline());
+ipcMain.on('call:hangup', () => engine.hangup());
+ipcMain.on('rtp:send', (_, u8) => engine.sendRtp(Buffer.from(u8)));
+ipcMain.handle('settings:get', () => ({ ...cfg, reg: lastReg, account: { ...cfg.account, password: cfg.account.password ? MASK : '' } }));
+ipcMain.handle('settings:set', (_, p) => {
+  let restart = false;
+  if (p.account) {
+    if (p.account.password === MASK) p.account.password = cfg.account.password;
+    restart = JSON.stringify({ ...cfg.account, ...p.account }) !== JSON.stringify(cfg.account);
+    cfg.account = { ...cfg.account, ...p.account };
+  }
+  if (p.audio) cfg.audio = { ...cfg.audio, ...p.audio };
+  settings.save(cfg);
+  if (restart) startEngine();
+});
+app.on('before-quit', () => { quitting = true; engine.stop(); });

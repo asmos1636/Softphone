@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Телефон — макет</title>
+<meta name="claude:search" content="Кликабельный макет Windows-софтфона для SIP-телефонии в стиле стеклянного минимализма. Можно набрать номер, посмотреть журнал и контакты, имитировать входящий звонок и открыть настройки звука и учётной записи. Светлая и тёмная темы. Похож на MicroSIP с интерфейсом в духе Apple.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--t:#1c1c1e;--t2:#6e6e73;--glass:rgba(255,255,255,.58);--glass2:rgba(255,255,255,.5);--line:rgba(60,60,67,.14);--key:rgba(255,255,255,.7);--acc:#0a84ff;--ok:#30c759;--bad:#ff453a;
+--bg:linear-gradient(135deg,#dbe9ff,#f3e3ff 55%,#ffe8d9);--b1:#8ec5ff;--b2:#d6a8ff;--b3:#ffc9a3}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--t:#f5f5f7;--t2:#98989f;--glass:rgba(40,40,48,.55);--glass2:rgba(60,60,70,.45);--line:rgba(255,255,255,.12);--key:rgba(255,255,255,.1);--bg:linear-gradient(135deg,#0b1020,#1a1030 55%,#2a1620);--b1:#1f4fd8;--b2:#7a2bd6;--b3:#d6563a}}
+:root[data-theme="dark"]{--t:#f5f5f7;--t2:#98989f;--glass:rgba(40,40,48,.55);--glass2:rgba(60,60,70,.45);--line:rgba(255,255,255,.12);--key:rgba(255,255,255,.1);--bg:linear-gradient(135deg,#0b1020,#1a1030 55%,#2a1620);--b1:#1f4fd8;--b2:#7a2bd6;--b3:#d6563a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--t);font:14px/1.4 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 12px;position:relative;overflow-x:hidden}
+.blob{position:fixed;border-radius:50%;filter:blur(70px);opacity:.7;z-index:0}
+.blob.a{width:340px;height:340px;background:var(--b1);top:-60px;left:8%}.blob.b{width:380px;height:380px;background:var(--b2);bottom:-80px;right:10%}.blob.c{width:260px;height:260px;background:var(--b3);top:40%;left:55%}
+.win{position:relative;z-index:1;width:min(380px,100%);height:680px;border-radius:18px;background:var(--glass);backdrop-filter:blur(40px) saturate(1.8);-webkit-backdrop-filter:blur(40px) saturate(1.8);border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.25);display:flex;flex-direction:column;overflow:hidden}
+.title{display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:12px;color:var(--t2)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.title b{color:var(--t);font-weight:600}.title .sp{flex:1}.title span.wb{width:22px;text-align:center;opacity:.7}
+.view{flex:1;overflow-y:auto;padding:6px 18px 12px;display:none;animation:in .25s ease}
+.view.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.tabs{display:flex;border-top:1px solid var(--line);padding:6px 8px 10px;background:var(--glass2)}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--t2);padding:6px 0;border-radius:10px;cursor:pointer;border:0;background:none;font-family:inherit}
+.tab.on{color:var(--acc)}.tab svg{width:22px;height:22px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.num{height:52px;margin-top:6px;text-align:center;font-size:36px;font-weight:300;letter-spacing:1px;display:flex;align-items:center;justify-content:center}
+.hint{height:20px;text-align:center;color:var(--t2);font-size:13px}
+.pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px;justify-content:center;margin-top:8px}
+.k{width:76px;height:76px;border-radius:50%;background:var(--key);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:28px;font-weight:300;cursor:pointer;transition:.12s;color:var(--t);font-family:inherit}
+.k small{font-size:9px;letter-spacing:2px;color:var(--t2);margin-top:-2px;height:10px}.k:active{transform:scale(.93);background:var(--glass2)}
+.callrow{display:grid;grid-template-columns:76px 76px 76px;gap:14px;justify-content:center;margin-top:16px;align-items:center}
+.go{width:76px;height:76px;border-radius:50%;border:0;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 24px rgba(48,199,89,.4);grid-column:2}
+.go svg{width:30px;height:30px}.go.end{background:var(--bad);box-shadow:0 8px 24px rgba(255,69,58,.4)}.go.end svg{transform:rotate(135deg)}
+.bk{grid-column:3;background:none;border:0;color:var(--t2);cursor:pointer;justify-self:center}.bk svg{width:28px;height:28px}
+h2{font-size:22px;font-weight:600;margin:10px 0 12px}
+.row{display:flex;align-items:center;gap:12px;padding:10px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:10px}.row:hover{background:var(--glass2)}
+.av{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;color:#fff;flex:none;background:linear-gradient(135deg,#6aa8ff,#a56bff)}
+.row .m{flex:1;min-width:0}.row .m b{display:block;font-weight:500}.row .m span,.row time{font-size:12px;color:var(--t2)}.miss b{color:var(--bad)}
+input.s{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--key);color:var(--t);font:inherit;margin-bottom:8px}
+.seg{display:flex;background:var(--key);border:1px solid var(--line);border-radius:10px;padding:2px;margin-bottom:14px}
+.seg button{flex:1;border:0;background:none;padding:7px 4px;border-radius:8px;font:inherit;font-size:13px;color:var(--t2);cursor:pointer}.seg button.on{background:var(--glass);color:var(--t);box-shadow:0 1px 4px rgba(0,0,0,.15);font-weight:600}
+.sec{display:none}.sec.on{display:block}
+.card{background:var(--key);border:1px solid var(--line);border-radius:14px;padding:4px 14px;margin-bottom:14px}
+.f{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.f:last-child{border:0}
+.f label{color:var(--t2);font-size:13px;white-space:nowrap}.f input,.f select{background:none;border:0;color:var(--t);font:inherit;text-align:right;min-width:0;flex:1;outline:none}
+.f select option{color:#000}
+.cap{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--t2);margin:4px 6px 6px}
+.tg{width:42px;height:25px;border-radius:13px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:.2s}.tg::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:.2s}.tg.on{background:var(--ok)}.tg.on::after{left:19px}
+input[type=range]{accent-color:var(--acc);flex:1}
+.meter{display:flex;gap:2px;align-items:flex-end;height:18px}.meter i{width:4px;background:var(--ok);border-radius:2px;height:4px;transition:height .1s}
+.pb{border:0;background:var(--acc);color:#fff;border-radius:8px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
+.rt{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}.rt:last-child{border:0}.rt .r{width:18px;height:18px;border-radius:50%;border:2px solid var(--line)}.rt.on .r{border:5px solid var(--acc)}.rt span{flex:1}
+details summary{cursor:pointer;color:var(--acc);padding:10px 6px;list-style:none}
+.status{display:flex;align-items:center;gap:8px;padding:10px 14px;background:rgba(48,199,89,.15);border-radius:12px;margin-bottom:14px;color:var(--ok);font-weight:500}
+.ov{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;align-items:center;padding:60px 24px 30px;background:var(--glass);backdrop-filter:blur(50px) saturate(1.8);-webkit-backdrop-filter:blur(50px) saturate(1.8)}.ov.on{display:flex;animation:in .3s}
+.big{width:104px;height:104px;font-size:40px;margin-bottom:16px}
+.ring .big{animation:p 1.4s infinite}@keyframes p{0%{box-shadow:0 0 0 0 rgba(10,132,255,.5)}100%{box-shadow:0 0 0 30px rgba(10,132,255,0)}}
+.ov h3{font-size:26px;font-weight:600}.ov p{color:var(--t2);margin-top:4px}
+.ctl{display:grid;grid-template-columns:repeat(3,72px);gap:18px 22px;margin:auto 0 24px;justify-content:center}
+.c{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:var(--t2);cursor:pointer;border:0;background:none;font-family:inherit}
+.c i{width:60px;height:60px;border-radius:50%;background:var(--key);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--t);font-style:normal}.c.on i{background:var(--acc);color:#fff;border-color:transparent}.c svg{width:24px;height:24px}
+.devsel{background:var(--key);border:1px solid var(--line);border-radius:20px;padding:6px 12px;color:var(--t);font:inherit;font-size:12px;margin-bottom:16px}
+.inc{display:flex;gap:56px;margin-top:auto}.inc .go{width:68px;height:68px}
+.quick{display:flex;gap:8px;justify-content:center;margin-top:4px}
+.qb{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--key);color:var(--t);border-radius:20px;padding:7px 14px;font:inherit;font-size:12.5px;cursor:pointer;transition:.15s}
+.qb svg{width:16px;height:16px}.qb .sl{display:none}.qb.on .sl{display:inline}.qb{position:relative;overflow:hidden}
+.qb svg{transition:transform .4s cubic-bezier(.3,1.6,.5,1)}
+.qb::after{content:"";position:absolute;inset:0;border-radius:inherit;background:rgba(255,255,255,.55);opacity:0;pointer-events:none}
+.qb.on{color:#fff;border-color:transparent;animation:pop .4s cubic-bezier(.3,1.6,.5,1)}
+.qb.on::after{animation:rp .55s ease-out}
+.qb.on svg{transform:scale(1.15)}
+#dnd.on{background:linear-gradient(135deg,#ff9f0a,#ff5e3a);box-shadow:0 6px 18px rgba(255,120,10,.45)}
+#mute.on{background:linear-gradient(135deg,#0a84ff,#6a5cff);box-shadow:0 6px 18px rgba(10,132,255,.45)}
+#mute.on svg{animation:bell .6s}
+#dnd.on svg{transform:rotate(-25deg) scale(1.15)}
+@keyframes pop{0%{transform:scale(.9)}55%{transform:scale(1.07)}100%{transform:scale(1)}}
+@keyframes rp{0%{opacity:.7;transform:scale(0)}100%{opacity:0;transform:scale(1.5)}}
+@keyframes bell{0%,100%{transform:rotate(0) scale(1.15)}25%{transform:rotate(-22deg) scale(1.15)}75%{transform:rotate(22deg) scale(1.15)}}
+.toast{position:absolute;left:16px;right:16px;top:44px;z-index:9;background:rgba(28,28,32,.92);color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;animation:in .25s}
+.sil{margin-top:26px;display:flex;align-items:center;gap:10px;padding:12px 24px;border-radius:30px;border:1px solid var(--line);background:var(--key);color:var(--t);font:inherit;font-weight:500;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.12);transition:.2s}
+.sil svg{width:20px;height:20px}.sil .sl{display:none}.sil.on .sl{display:inline}.sil:active{transform:scale(.96)}
+.sil.on{background:linear-gradient(135deg,#0a84ff,#6a5cff);color:#fff;border-color:transparent}
+.demo{position:relative;z-index:1;margin-top:18px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:12px;color:var(--t2);align-items:center}
+.demo button{border:1px solid var(--line);background:var(--glass);color:var(--t);border-radius:20px;padding:7px 14px;font:inherit;cursor:pointer;backdrop-filter:blur(20px)}
+</style>
+<style>
+html.app{background:transparent}
+html.app body{display:block;position:relative;height:100vh;min-height:0;padding:0;border-radius:0;overflow:hidden;background:var(--bg)}
+html.app .win{width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none;border:0}
+html.app .blob{display:none}
+html.app body{background:radial-gradient(circle at 12% 6%,var(--b1) 0,transparent 46%),radial-gradient(circle at 92% 96%,var(--b2) 0,transparent 52%),radial-gradient(circle at 75% 48%,var(--b3) 0,transparent 38%),var(--bg)}
+html.app .win{backdrop-filter:none;-webkit-backdrop-filter:none}
+html.app .ov{backdrop-filter:none;-webkit-backdrop-filter:none;background:linear-gradient(var(--glass),var(--glass)),var(--bg)}
+html.app .demo{display:none}
+html.app .view{scrollbar-width:none;padding:2px 18px 6px}
+html.app .view::-webkit-scrollbar{display:none}
+html.app .num{height:44px;margin-top:2px}
+html.app .pad{margin-top:4px;gap:12px}
+html.app .callrow{margin-top:12px}
+html.app .title{-webkit-app-region:drag}
+html.app .wb{-webkit-app-region:no-drag;cursor:pointer;border-radius:6px}
+html.app .wb:hover{background:var(--line)}
+</style>
+</head>
+<body>
+<div class="blob a"></div><div class="blob b"></div><div class="blob c"></div>
+<div class="win" id="win">
+ <div class="title"><span class="dot" id="sdot"></span><b>270</b><span id="stx">на связи</span><span class="sp"></span><span class="wb">—</span><span class="wb">✕</span></div>
+
+ <section class="view on" id="v-dial">
+  <div class="quick"><button class="qb" id="dnd"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Не беспокоить</button><button class="qb" id="mute"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path class="sl" d="M3 3l18 18"/></svg>Без звонка</button></div>
+  <div class="num" id="num"></div><div class="hint" id="hint"></div>
+  <div class="pad" id="pad"></div>
+  <div class="callrow"><button class="go" id="dialgo" aria-label="Позвонить"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor" stroke="none"/></svg></button>
+  <button class="bk" id="bk" aria-label="Стереть"><svg viewBox="0 0 24 24"><path d="M21 5H9l-6 7 6 7h12z"/><path d="m13 9 4 6M17 9l-4 6"/></svg></button></div>
+ </section>
+
+ <section class="view" id="v-log"><h2>Журнал</h2><div id="log"></div></section>
+ <section class="view" id="v-con"><h2>Контакты</h2><input class="s" id="q" placeholder="Поиск"><div id="con"></div></section>
+
+ <section class="view" id="v-set"><h2>Настройки</h2>
+  <div class="seg" id="seg"><button class="on" data-s="acc">Учётная запись</button><button data-s="snd">Звук</button><button data-s="gen">Основные</button></div>
+  <div class="sec on" id="s-acc">
+   <div class="status"><span class="dot"></span>Зарегистрирован · 270@uuppo.ru</div>
+   <div class="card">
+    <div class="f"><label>Сервер</label><input value="10.10.100.2"></div>
+    <div class="f"><label>Домен</label><input value="uuppo.ru"></div>
+    <div class="f"><label>Номер</label><input value="270"></div>
+    <div class="f"><label>Пароль</label><input type="password" value="secret"></div>
+   </div>
+   <details><summary>Дополнительно</summary><div class="card">
+    <div class="f"><label>Транспорт</label><select><option>UDP</option><option>TCP</option><option>TLS</option></select></div>
+    <div class="f"><label>Перерегистрация, с</label><input value="300"></div>
+    <div class="f"><label>Проверка доступности, с</label><input value="15"></div>
+   </div></details>
+  </div>
+  <div class="sec" id="s-snd">
+   <div class="cap">Устройства</div>
+   <div class="card">
+    <div class="f"><label>Микрофон</label><select><option>Микрофон гарнитуры</option><option>Встроенный микрофон</option></select></div>
+    <div class="f"><label>Уровень</label><div class="meter" id="meter"></div></div>
+    <div class="f"><label>Наушники</label><select><option>Наушники (гарнитура)</option><option>Динамики</option></select><button class="pb">Проверить</button></div>
+    <div class="f"><label>Звонок</label><select><option>Динамики</option><option>Наушники (гарнитура)</option><option>Оба устройства</option></select><button class="pb">Проверить</button></div>
+   </div>
+   <div class="cap">Рингтон</div>
+   <div class="card" id="rts"></div>
+   <div class="card">
+    <div class="f"><label>Громкость звонка</label><input type="range" value="70"></div>
+    <div class="f"><label>Шумоподавление</label><div class="tg on"></div></div>
+    <div class="f"><label>Эхоподавление</label><div class="tg on"></div></div>
+    <div class="f"><label>Автоусиление микрофона</label><div class="tg"></div></div>
+   </div>
+  </div>
+  <div class="sec" id="s-gen">
+   <div class="cap">Оформление</div>
+   <div class="seg" id="theme"><button class="on" data-t="auto">Авто</button><button data-t="light">Светлая</button><button data-t="dark">Тёмная</button></div>
+   <div class="card">
+    <div class="f"><label>Запускать вместе с Windows</label><div class="tg on"></div></div>
+    <div class="f"><label>Сворачивать в трей</label><div class="tg on"></div></div>
+    <div class="f"><label>Окно поверх остальных при звонке</label><div class="tg on"></div></div>
+    <div class="f"><label>Не беспокоить</label><div class="tg" id="dndtg"></div></div>
+   </div>
+  </div>
+ </section>
+
+ <nav class="tabs" id="tabs"></nav>
+
+ <div class="ov" id="call"><div class="av big" id="cav">А</div><h3 id="cname"></h3><p id="cst"></p>
+  <div class="ctl" id="ctl"></div>
+  <select class="devsel"><option>🎧 Наушники (гарнитура)</option><option>🔊 Динамики</option></select>
+  <button class="go end" id="hang" aria-label="Завершить"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor" stroke="none"/></svg></button></div>
+
+ <div class="ov ring" id="inc"><div class="av big" id="iav">И</div><h3 id="iname"></h3><p id="inote">Входящий звонок</p>
+  <button class="sil" id="sil"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path class="sl" d="M3 3l18 18"/></svg><span id="sill">Заглушить звонок</span></button>
+  <div class="inc"><button class="go end" id="dec" aria-label="Отклонить"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor" stroke="none"/></svg></button>
+  <button class="go" id="acc" style="grid-column:auto" aria-label="Ответить"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor" stroke="none"/></svg></button></div></div>
+</div>
+<div class="demo"><span>Демо:</span><button id="simin">Входящий звонок</button></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const P=(d)=>'<svg viewBox="0 0 24 24">'+d+'</svg>';
+const ic={dial:P('<circle cx="6" cy="6" r="1.4"/><circle cx="12" cy="6" r="1.4"/><circle cx="18" cy="6" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/><circle cx="12" cy="18" r="1.4"/>'),log:P('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),con:P('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'),set:P('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
+mic:P('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),hold:P('<path d="M9 5v14M15 5v14"/>'),kb:P('<circle cx="7" cy="7" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="17" cy="7" r="1"/><circle cx="7" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="17" cy="12" r="1"/><circle cx="12" cy="17" r="1"/>'),tr:P('<path d="M14 4h6v6M20 4l-8 8M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>'),spk:P('<path d="M4 9v6h4l5 4V5L8 9zM17 8a5 5 0 0 1 0 8"/>'),add:P('<path d="M12 5v14M5 12h14"/>')};
+const tabs=[['dial','Набор'],['log','Журнал'],['con','Контакты'],['set','Настройки']];
+$('#tabs').innerHTML=tabs.map(([k,n],i)=>`<button class="tab${i?'':' on'}" data-k="${k}">${ic[k]}${n}</button>`).join('');
+$('#tabs').onclick=e=>{const b=e.target.closest('.tab');if(!b)return;$$('.tab').forEach(x=>x.classList.toggle('on',x===b));$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.k))};
+const L={1:'',2:'АБВГ',3:'ДЕЖЗ',4:'ИЙКЛ',5:'МНОП',6:'РСТУ',7:'ФХЦЧ',8:'ШЩЪЫ',9:'ЬЭЮЯ',0:'+','*':'','#':''};
+$('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<button class="k" data-d="${d}">${d}<small>${L[d]}</small></button>`).join('');
+const people=[['Иван Петров','101'],['Мария Соколова','102'],['Бухгалтерия','210'],['Приёмная','100'],['Сергей Орлов','158'],['Анна Бальжиева','231']];
+const name=n=>(people.find(p=>p[1]===n)||[n])[0];
+let buf='';const draw=()=>{$('#num').textContent=buf;$('#hint').textContent=buf?(people.find(p=>p[1]===buf)?.[0]||''):'Введите номер'};draw();
+$('#pad').onclick=e=>{const k=e.target.closest('.k');if(k){buf+=k.dataset.d;draw()}};
+$('#bk').onclick=()=>{buf=buf.slice(0,-1);draw()};
+addEventListener('keydown',e=>{if(!$('#v-dial').classList.contains('on')||e.target.matches('input'))return;if(/^[0-9*#]$/.test(e.key)){buf+=e.key;draw()}else if(e.key==='Backspace'){buf=buf.slice(0,-1);draw()}else if(e.key==='Enter')$('#dialgo').click()});
+const logd=[['210','вход','12:40','2 мин'],['102','исх','11:15','5 мин'],['158','проп','10:02',''],['101','вход','вчера','1 мин'],['231','проп','вчера','']];
+$('#log').innerHTML=logd.map(([n,t,d])=>`<div class="row ${t==='проп'?'miss':''}" data-n="${n}"><div class="av">${name(n)[0]}</div><div class="m"><b>${name(n)}</b><span>${n} · ${t==='вход'?'входящий':t==='исх'?'исходящий':'пропущенный'}</span></div><time>${d}</time></div>`).join('');
+const drawCon=f=>{$('#con').innerHTML=people.filter(p=>(p[0]+p[1]).toLowerCase().includes(f.toLowerCase())).map(([a,n])=>`<div class="row" data-n="${n}"><div class="av">${a[0]}</div><div class="m"><b>${a}</b><span>${n}</span></div></div>`).join('')};drawCon('');
+$('#q').oninput=e=>drawCon(e.target.value);
+$$('#log,#con').forEach(el=>el.onclick=e=>{const r=e.target.closest('.row');if(r)startCall(r.dataset.n)});
+$('#dialgo').onclick=()=>{if(buf){const number=buf;buf='';draw();startCall(number)}};
+let tm,sec=0;const mm=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const cb=[['mic','Микрофон'],['hold','Удержание'],['kb','Клавиатура'],['tr','Перевод'],['add','Добавить'],['spk','Динамик']];
+$('#ctl').innerHTML=cb.map(([k,n])=>`<button class="c"><i>${ic[k]}</i>${n}</button>`).join('');
+$('#ctl').onclick=e=>{const c=e.target.closest('.c');if(c)c.classList.toggle('on')};
+function startCall(n){$('#cname').textContent=name(n);$('#cav').textContent=name(n)[0];$('#cst').textContent='Вызов…';$('#call').classList.add('on');sec=0;clearInterval(tm);setTimeout(()=>{if(!$('#call').classList.contains('on'))return;$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)},1500)}
+$('#hang').onclick=()=>{clearInterval(tm);$('#call').classList.remove('on');$$('.c').forEach(c=>c.classList.remove('on'))};
+const st={dnd:false,mute:false};
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;$('#win').appendChild(d);setTimeout(()=>d.remove(),2600)}
+function setDnd(v){st.dnd=v;$('#dnd').classList.toggle('on',v);$('#dndtg').classList.toggle('on',v);$('#sdot').style.background=v?'#ff9f0a':'';$('#sdot').style.boxShadow=v?'0 0 8px #ff9f0a':'';$('#stx').textContent=v?'не беспокоить':'на связи'}
+$('#dnd').onclick=()=>setDnd(!st.dnd);
+$('#dndtg').onclick=()=>setDnd(!st.dnd);
+$('#mute').onclick=()=>{st.mute=!st.mute;$('#mute').classList.toggle('on',st.mute);toast(st.mute?'Звук звонка выключен':'Звук звонка включён')};
+$('#simin').onclick=()=>{const p=people[Math.floor(Math.random()*people.length)];if(st.dnd){toast('Пропущен звонок: '+p[0]+' (не беспокоить)');return}$('#iname').textContent=p[0];$('#iav').textContent=p[0][0];$('#inc').dataset.n=p[1];$('#inote').textContent=st.mute?'Входящий звонок · без звука':'Входящий звонок';silence(st.mute);$('#inc').classList.add('on')};
+function silence(v){$('#sil').classList.toggle('on',v);$('#sill').textContent=v?'Звук отключён':'Заглушить звонок';$('#inc').classList.toggle('ring',!v);$('#inote').textContent=v?'Входящий звонок · без звука':'Входящий звонок'}
+$('#sil').onclick=()=>silence(!$('#sil').classList.contains('on'));
+$('#dec').onclick=()=>$('#inc').classList.remove('on');
+$('#acc').onclick=()=>{$('#inc').classList.remove('on');startCall($('#inc').dataset.n)};
+$('#seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#seg button').forEach(x=>x.classList.toggle('on',x===b));$$('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.s))};
+$('#theme').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#theme button').forEach(x=>x.classList.toggle('on',x===b));const t=b.dataset.t;if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t};
+$('#rts').innerHTML=['Классика','Мягкий','Офис','Колокольчик'].map((n,i)=>`<div class="rt${i?'':' on'}"><div class="r"></div><span>${n}</span><button class="pb">▶</button></div>`).join('')+'<div class="rt"><div class="r"></div><span style="color:var(--acc)">Свой файл…</span></div>';
+$('#rts').onclick=e=>{const r=e.target.closest('.rt');if(r&&!e.target.closest('.pb')){$$('.rt').forEach(x=>x.classList.toggle('on',x===r))}};
+$$('.tg:not(#dndtg)').forEach(t=>t.onclick=()=>t.classList.toggle('on'));
+$('#meter').innerHTML='<i></i>'.repeat(14);
+</script>
+<script src="audio.js"></script>
+<script>
+if(window.phone){(async()=>{
+document.documentElement.classList.add('app');
+const w=$$('.wb');w[0].onclick=()=>phone.minimize();w[1].onclick=()=>phone.hide();
+const S=await phone.getSettings(),A=()=>S.audio;
+let reg=S.reg,audioOn=false,ringbackOn=false,pendingPt=8,mt=0,stopMeter=null;const names={};
+// ---- статус линии ----
+function paintReg(){
+ $('#stx').textContent=st.dnd?'не беспокоить':reg.ok?'на связи':(reg.reason||'нет связи');
+ $('#sdot').style.background=st.dnd?'#ff9f0a':reg.ok?'':'#ff453a';$('#sdot').style.boxShadow=st.dnd?'0 0 8px #ff9f0a':reg.ok?'':'0 0 8px #ff453a';
+ const B=$('.status');B.style.color=reg.ok?'var(--ok)':'var(--bad)';B.style.background=reg.ok?'rgba(48,199,89,.15)':'rgba(255,69,58,.15)';
+ B.textContent='';const d=document.createElement('span');d.className='dot';d.style.cssText='background:currentColor;box-shadow:none';
+ B.append(d,reg.ok?'Зарегистрирован · '+S.account.user+'@'+S.account.domain:(reg.reason||'Нет регистрации'));
+}
+const od=setDnd;setDnd=function(v){od(v);phone.state({dnd:v});paintReg()};
+$('#mute').addEventListener('click',()=>phone.state({mute:st.mute}));
+phone.onSetDnd(v=>{if(st.dnd!==v)setDnd(v)});phone.onSetMute(v=>{if(st.mute!==v)$('#mute').click()});
+phone.onReg(r=>{reg=r;paintReg()});paintReg();
+// ---- журнал (хранится на компьютере) и контакты ----
+let calls=[];try{calls=JSON.parse(localStorage.getItem('calls')||'[]')}catch(e){}
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+function renderLog(){const L=$('#log');L.textContent='';if(!calls.length){L.append(el('p','hint','Звонков пока не было'));return}
+ for(const c of calls){const r=el('div','row'+(c.t==='проп'?' miss':''));r.dataset.n=c.n;const nm=c.nm||c.n;
+  const m=el('div','m');m.append(el('b','',nm),el('span','',c.n+' · '+({вход:'входящий',исх:'исходящий',проп:'пропущенный'})[c.t]));
+  r.append(el('div','av',(nm||'?')[0]),m,el('time','',c.time));L.append(r)}}
+function addLog(d){if(!d.number)return;const t=d.dir==='in'?(d.answered?'вход':'проп'):'исх',x=new Date();
+ calls.unshift({n:d.number,nm:names[d.number]||'',t,time:x.toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'})});calls=calls.slice(0,100);
+ try{localStorage.setItem('calls',JSON.stringify(calls))}catch(e){}renderLog()}
+renderLog();people.length=0;$('#con').innerHTML='<p class="hint" style="margin-top:30px">Контактов пока нет</p>';
+// ---- звонки ----
+const startAudio=async pt=>{if(audioOn)return;audioOn=true;if(stopMeter){stopMeter();stopMeter=null}
+ try{await PhoneAudio.start({pt,mic:A().mic,out:A().out,noise:A().noise,echo:A().echo,agc:A().agc,onPacket:u=>phone.rtpSend(u)})}
+ catch(e){audioOn=false;$('#cst').textContent='Нет доступа к микрофону'}};
+function showCall(n,inc){const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
+function finishUI(){clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();$('#call').classList.remove('on');$('#inc').classList.remove('on');$$('.c').forEach(c=>c.classList.remove('on'))}
+startCall=function(n){showCall(n,false);phone.call(n)};
+$('#hang').onclick=()=>{phone.hangup()};
+phone.onRtp(({pt,data})=>PhoneAudio.push(data,pt));
+phone.onCallState(d=>{
+ if(d.s==='ringing'){$('#cst').textContent='Вызов…';
+  if(d.early){PhoneAudio.stopRing();startAudio(d.pt)}else if(!ringbackOn){ringbackOn=true;PhoneAudio.ringback(A().out)}}
+ else if(d.s==='answered'){ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
+ else if(d.s==='ended'){addLog(d);clearInterval(tm);
+  // Не закрываем аудиоконтекст сразу: иначе сигнал отбоя обрывается.
+  PhoneAudio.stop();audioOn=false;ringbackOn=false;
+  if(d.dir==='out'&&!d.answered&&$('#call').classList.contains('on'))$('#cst').textContent=d.reason;
+  PhoneAudio.endTone(A().out).finally(()=>setTimeout(finishUI,d.dir==='out'&&!d.answered?1500:900))}});
+// ---- входящий ----
+const ringNow=()=>PhoneAudio.ring(A().ringtone,A().ring,A().ringVol);
+const os=silence;silence=function(v){os(v);if(v)PhoneAudio.stopRing();else if($('#inc').classList.contains('on'))ringNow()};
+phone.onIncoming(c=>{names[c.number]=c.name;pendingPt=c.pt;$('#iname').textContent=c.name;$('#iav').textContent=(c.name||'?')[0];$('#inc').dataset.n=c.number;
+ silence(c.mute);$('#inc').classList.add('on');if(!c.mute)ringNow()});
+$('#acc').onclick=async()=>{const n=$('#inc').dataset.n;PhoneAudio.stopRing();$('#inc').classList.remove('on');showCall(n,true);await startAudio(pendingPt);phone.answer()};
+$('#dec').onclick=()=>{PhoneAudio.stopRing();$('#inc').classList.remove('on');phone.decline()};
+// ---- кнопки на экране разговора ----
+const cb=$$('#ctl .c');cb[0].addEventListener('click',()=>setTimeout(()=>PhoneAudio.setMute(cb[0].classList.contains('on')),0));
+cb.slice(1).forEach(b=>{b.style.opacity='.35';b.title='Скоро';b.addEventListener('click',e=>e.stopPropagation(),true)});
+// ---- настройки: учётная запись ----
+const ai=$$('#s-acc>.card input'),adv=$$('#s-acc details input'),ts=$('#s-acc details select');
+[ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server,S.account.domain,S.account.user,S.account.password];adv[0].value=S.account.expires;adv[1].value=S.account.keepalive;
+ts.options[1].disabled=ts.options[2].disabled=true;let t1;
+[...ai,...adv].forEach(i=>i.addEventListener('input',()=>{clearTimeout(t1);t1=setTimeout(()=>{
+ S.account={...S.account,server:ai[0].value.trim(),domain:ai[1].value.trim(),user:ai[2].value.trim(),password:ai[3].value,expires:+adv[0].value||300,keepalive:+adv[1].value||15};
+ phone.setSettings({account:S.account});reg={ok:false,reason:'Подключение…'};paintReg()},900)}));
+// ---- настройки: звук ----
+const saveAud=()=>phone.setSettings({audio:S.audio});
+const D=await PhoneAudio.devices(),ss=$$('#s-snd .card select');
+function fill(sel,list,cur,key){sel.textContent='';sel.add(new Option('По умолчанию',''));let k=0;
+ for(const x of list)if(x.deviceId!=='default'&&x.deviceId!=='communications')sel.add(new Option(x.label||('Устройство '+(++k)),x.deviceId));
+ sel.value=cur;if(sel.value!==cur)sel.value='';sel.onchange=()=>{A()[key]=sel.value;saveAud();if(key==='mic')restartMeter()}}
+fill(ss[0],D.mic,A().mic,'mic');fill(ss[1],D.out,A().out,'out');fill(ss[2],D.out,A().ring,'ring');
+const tg=$$('#s-snd .tg');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
+const r5=$$('#rts .rt');r5[4]&&r5[4].remove();const rows=$$('#rts .rt');
+rows.forEach((r,i)=>{r.classList.toggle('on',i===A().ringtone);r.addEventListener('click',e=>{if(e.target.closest('.pb')){PhoneAudio.preview(i,A().ring,A().ringVol);return}A().ringtone=i;saveAud()})});
+const vol=$('#s-snd input[type=range]');vol.value=A().ringVol;vol.onchange=()=>{A().ringVol=+vol.value;saveAud()};
+const pb=$$('#s-snd .f .pb');pb[0].onclick=()=>PhoneAudio.beep(A().out);pb[1].onclick=()=>PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
+async function restartMeter(){const tk=++mt;if(stopMeter){stopMeter();stopMeter=null}
+ if(audioOn||!$('#v-set').classList.contains('on')||!$('#s-snd').classList.contains('on'))return;
+ const bars=$$('#meter i'),s=await PhoneAudio.meter(A().mic,l=>bars.forEach((b,i)=>b.style.height=(i<l*14?4+(i/14)*14:4)+'px'));
+ if(tk!==mt){s();return}stopMeter=s}
+$('#tabs').addEventListener('click',restartMeter);$('#seg').addEventListener('click',restartMeter);
+})()}
+</script>
+</body>
+</html>

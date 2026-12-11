@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session, Notification, dialog } = require('electron');
+const { pathToFileURL } = require('url');
 const path = require('path');
 const engine = require('./engine');
 const settings = require('./settings');
@@ -104,6 +105,16 @@ ipcMain.on('call:answer', () => { engine.answer(); win.setAlwaysOnTop(false); })
 ipcMain.on('call:decline', () => engine.decline());
 ipcMain.on('call:hangup', () => engine.hangup());
 ipcMain.on('rtp:send', (_, u8) => engine.sendRtp(Buffer.from(u8)));
+ipcMain.handle('ringtone:choose', async () => {
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Выберите рингтон',
+    properties: ['openFile'],
+    filters: [{ name: 'Аудиофайлы', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'] }]
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+  const filePath = result.filePaths[0];
+  return { url: pathToFileURL(filePath).href, name: path.basename(filePath) };
+});
 ipcMain.handle('settings:get', () => ({ ...cfg, reg: lastReg, account: { ...cfg.account, password: cfg.account.password ? MASK : '' } }));
 ipcMain.handle('settings:set', (_, p) => {
   let restart = false;

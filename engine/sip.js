@@ -141,8 +141,13 @@ class Sip extends EventEmitter {
     if (!c || cid !== c.id) return;
     if (meth === 'REFER' && c.transfer) {
       if (r.status < 200) return;
-      clearTimeout(c.transfer.to);
-      if (r.status >= 200 && r.status < 300) { c.transfer.accepted = true; c.transfer.to = setTimeout(() => { if (c.transfer) { c.transfer = null; this.emit('transfer', { status: 'failed', reason: 'АТС не подтвердила завершение перевода' }); } }, 60000); this.emit('transfer', { status: 'accepted' }); }
+      const tx = c.transfer; clearTimeout(tx.to);
+      if ((r.status === 401 || r.status === 407) && !tx.authTried) {
+        const prx = r.status === 407, ch = parseAuth((r.h[prx ? 'proxy-authenticate' : 'www-authenticate'] || [''])[0]);
+        const auth = `${prx ? 'Proxy-Authorization' : 'Authorization'}: ${digest('REFER', c.remoteTarget, ch, this.cfg.login, this.cfg.password)}`;
+        return this.sendRefer(c, tx.number, auth, true);
+      }
+      if (r.status >= 200 && r.status < 300) { c.transfer.accepted = true; c.transfer.to = setTimeout(() => { if (c.transfer === tx) { c.transfer = null; this.emit('transfer', { status: 'failed', reason: 'АТС не подтвердила завершение перевода' }); } }, 60000); this.emit('transfer', { status: 'accepted' }); }
       else { c.transfer = null; this.emit('transfer', { status: 'failed', reason: `${r.status} ${r.reason}` }); }
       return;
     }
@@ -264,12 +269,12 @@ class Sip extends EventEmitter {
     return this.sendReinvite(c, 'sendrecv');
   }
   toggleHold() { const c = this.call; if (!c || !c.answered) return false; return c.held ? this.resume() : this.hold(); }
-  sendReinvite(c, direction) {
-    const tx = c.reinvite = { cseq: ++c.cseq, branch: rnd(6), direction };
+  sendReinvite(c, direction, authHdr, authTried = false) {
+    const tx = c.reinvite = { cseq: ++c.cseq, branch: rnd(6), direction, authTried };
     const h = ['Via: ' + this.via(tx.branch), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
       `To: <${c.remoteUri}>;tag=${c.remoteTag}`, 'Call-ID: ' + c.id, `CSeq: ${tx.cseq} INVITE`, this.contact(),
       'Content-Type: application/sdp', 'User-Agent: Softphone/0.1'];
-    c.routes.forEach(r => h.push('Route: ' + r));
+    c.routes.forEach(r => h.push('Route: ' + r)); if (authHdr) h.push(authHdr);
     this.send(`INVITE ${c.remoteTarget} SIP/2.0`, h, sdpText(this.ip, this.rtpPort, [c.pt], direction));
     tx.to = setTimeout(() => { if (c.reinvite === tx) { c.reinvite = null; this.emit('hold-error', { reason: 'Нет ответа на удержание' }); } }, 8000);
     return true;
@@ -280,8 +285,13 @@ class Sip extends EventEmitter {
     const h = ['Via: ' + this.via(r.status < 300 ? undefined : tx.branch), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
       'To: ' + r.h.to[0], 'Call-ID: ' + c.id, `CSeq: ${tx.cseq} ACK`];
     if (r.status < 300) c.routes.forEach(v => h.push('Route: ' + v));
-    this.send(`ACK ${r.status < 300 ? c.remoteTarget : c.remoteUri} SIP/2.0`, h);
+    this.send(`ACK ${c.remoteTarget} SIP/2.0`, h);
     c.reinvite = null;
+    if ((r.status === 401 || r.status === 407) && !tx.authTried) {
+      const prx = r.status === 407, ch = parseAuth((r.h[prx ? 'proxy-authenticate' : 'www-authenticate'] || [''])[0]);
+      const auth = `${prx ? 'Proxy-Authorization' : 'Authorization'}: ${digest('INVITE', c.remoteTarget, ch, this.cfg.login, this.cfg.password)}`;
+      return this.sendReinvite(c, tx.direction, auth, true);
+    }
     if (r.status >= 200 && r.status < 300) {
       const answer = parseSdp(r.body); if (answer) { c.remoteRtp = answer; c.pt = answer.pt; }
       c.held = tx.direction === 'inactive'; this.emit('hold', { held: c.held });
@@ -290,12 +300,15 @@ class Sip extends EventEmitter {
   transfer(number) {
     const c = this.call; const n = String(number || '').trim();
     if (!c || !c.answered || c.transfer || !/^[+*#0-9A-Za-z._-]{1,64}$/.test(n)) return false;
-    const tx = c.transfer = { cseq: ++c.cseq, accepted: false };
-    const target = `sip:${n}@${this.cfg.domain}`;
+    return this.sendRefer(c, n);
+  }
+  sendRefer(c, number, authHdr, authTried = false) {
+    const tx = c.transfer = { cseq: ++c.cseq, number, accepted: false, authTried };
+    const target = `sip:${number}@${this.cfg.domain}`;
     const h = ['Via: ' + this.via(), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
       `To: <${c.remoteUri}>;tag=${c.remoteTag}`, 'Call-ID: ' + c.id, `CSeq: ${tx.cseq} REFER`, this.contact(),
       `Refer-To: <${target}>`, `Referred-By: <${c.localUri}>`, 'Event: refer', 'Accept: message/sipfrag', 'User-Agent: Softphone/0.1'];
-    c.routes.forEach(v => h.push('Route: ' + v));
+    c.routes.forEach(v => h.push('Route: ' + v)); if (authHdr) h.push(authHdr);
     this.send(`REFER ${c.remoteTarget} SIP/2.0`, h);
     tx.to = setTimeout(() => { if (c.transfer === tx) { c.transfer = null; this.emit('transfer', { status: 'failed', reason: 'Нет ответа на перевод' }); } }, 10000);
     return true;

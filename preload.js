@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const on = (ch, cb) => ipcRenderer.on(ch, (_, d) => cb(d));
 contextBridge.exposeInMainWorld('phone', {
   minimize: () => ipcRenderer.send('win:minimize'),
+  audioDiagnostic: data => ipcRenderer.send('audio:diagnostic', data),
   hide: () => ipcRenderer.send('win:hide'),
   state: s => ipcRenderer.send('state', s),
   call: n => ipcRenderer.send('call:start', n),

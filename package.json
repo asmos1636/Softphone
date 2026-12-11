@@ -1,6 +1,6 @@
 {
   "name": "softphone",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "SIP-телефон для АТС Eltex",
   "main": "main.js",
   "scripts": {
@@ -39,7 +39,8 @@
         "owner": "asmos1636",
         "repo": "Softphone"
       }
-    ]
+    ],
+    "afterPack": "./scripts/restore-electron.js"
   },
   "dependencies": {
     "electron-updater": "^6.3.9"

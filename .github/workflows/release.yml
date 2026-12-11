@@ -21,8 +21,6 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm install
-      - name: Install isolated executable icon editor
-        run: npm install --no-save --package-lock=false rcedit@4.0.1
       - name: Verify tag and package version
         shell: pwsh
         run: |

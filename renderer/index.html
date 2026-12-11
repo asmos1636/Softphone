@@ -325,7 +325,7 @@ ts.options[1].disabled=ts.options[2].disabled=true;let t1;
  phone.setSettings({account:S.account});reg={ok:false,reason:'Подключение…'};paintReg()},900)}));
 // ---- настройки: звук ----
 const saveAud=()=>phone.setSettings({audio:S.audio});
-const D=await PhoneAudio.devices(),ss=$$('#s-snd .card select');
+const D=await PhoneAudio.devices().catch(()=>({mic:[],out:[]})),ss=$('#s-snd .card select');
 function fill(sel,list,cur,key){sel.textContent='';sel.add(new Option('По умолчанию',''));let k=0;
  for(const x of list)if(x.deviceId!=='default'&&x.deviceId!=='communications')sel.add(new Option(x.label||('Устройство '+(++k)),x.deviceId));
  sel.value=cur;if(sel.value!==cur)sel.value='';sel.onchange=()=>{A()[key]=sel.value;saveAud();if(key==='mic')restartMeter()}}

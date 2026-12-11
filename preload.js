@@ -24,4 +24,5 @@ contextBridge.exposeInMainWorld('phone', {
   onIncoming: cb => on('incoming', cb),
   onSetDnd: cb => on('set-dnd', cb),
   onSetMute: cb => on('set-mute', cb),
+  onTrayNavigate: cb => on('tray:navigate', cb),
 });

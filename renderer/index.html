@@ -190,8 +190,9 @@ const ic={dial:P('<circle cx="6" cy="6" r="1.4"/><circle cx="12" cy="6" r="1.4"/
 mic:P('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),hold:P('<path d="M9 5v14M15 5v14"/>'),kb:P('<circle cx="7" cy="7" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="17" cy="7" r="1"/><circle cx="7" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="17" cy="12" r="1"/><circle cx="12" cy="17" r="1"/>'),tr:P('<path d="M14 4h6v6M20 4l-8 8M10 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>'),spk:P('<path d="M4 9v6h4l5 4V5L8 9zM17 8a5 5 0 0 1 0 8"/>'),add:P('<path d="M12 5v14M5 12h14"/>')};
 const tabs=[['dial','Набор'],['log','Журнал'],['con','Контакты'],['set','Настройки']];
 $('#tabs').innerHTML=tabs.map(([k,n],i)=>`<button class="tab${i?'':' on'}" data-k="${k}">${ic[k]}${n}${k==='log'?'<span class="tab-badge" id="missed-badge" hidden></span>':''}</button>`).join('');
-$('#tabs').onclick=e=>{const b=e.target.closest('.tab');if(!b)return;$('.tab').forEach(x=>x.classList.toggle('on',x===b));$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.k))};
-phone.onTrayNavigate(section=>{const key=section==='settings'||section==='set'?'set':section==='log'?'log':null;if(!key)return;const tab=$('#tabs .tab[data-k="'+key+'"]');if(tab)tab.click();});
+const activateTab=key=>{const b=$('#tabs .tab[data-k="'+key+'"]');if(!b)return;$$('#tabs .tab').forEach(x=>x.classList.toggle('on',x===b));$$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+key));};
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;activateTab(b.dataset.k)});
+phone.onTrayNavigate(section=>{const key=section==='settings'||section==='set'?'set':section==='log'?'log':null;if(!key)return;activateTab(key);});
 const L={1:'',2:'АБВГ',3:'ДЕЖЗ',4:'ИЙКЛ',5:'МНОП',6:'РСТУ',7:'ФХЦЧ',8:'ШЩЪЫ',9:'ЬЭЮЯ',0:'+','*':'','#':''};
 $('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<button class="k" data-d="${d}">${d}<small>${L[d]}</small></button>`).join('');
 const people=[['Иван Петров','101'],['Мария Соколова','102'],['Бухгалтерия','210'],['Приёмная','100'],['Сергей Орлов','158'],['Анна Бальжиева','231']];
@@ -304,7 +305,7 @@ $('#log').addEventListener('click',e=>{
  const b=e.target.closest('.log-filter');if(b){logFilter=b.dataset.filter;renderLog()}
 });
 $('#tabs').addEventListener('click',e=>{if(e.target.closest('.tab')?.dataset.k==='log')markMissedViewed()});
-renderLog();people.length=0;$('#con').innerHTML='<p class="hint" style="margin-top:30px">Контактов пока нет</p>';$('#con').innerHTML='<p class="hint" style="margin-top:30px">Контактов пока нет</p>';
+renderLog();drawCon('');
 // ---- звонки ----
 const startAudio=async pt=>{if(audioOn)return;audioOn=true;if(stopMeter){stopMeter();stopMeter=null}
  try{await PhoneAudio.start({pt,mic:A().mic,out:A().out,noise:A().noise,echo:A().echo,agc:A().agc,onPacket:u=>phone.rtpSend(u)})}

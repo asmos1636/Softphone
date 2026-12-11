@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session, Notification, dialog } = require('electron');
+const { app, BrowserWindow, Tray, ipcMain, nativeImage, session, Notification, dialog, screen } = require('electron');
 const { pathToFileURL } = require('url');
 const path = require('path');
 const engine = require('./engine');
@@ -9,7 +9,7 @@ const MASK = '••••••••';
 
 const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', n));
 const st = { dnd: false, mute: false, reg: false, missed: 0, inCall: false, callState: 'idle' };
-let win, tray, quitting = false, autoShown = false;
+let win, tray, trayMenuWindow, quitting = false, autoShown = false;
 let updateState = { status: app.isPackaged ? 'idle' : 'dev' };
 
 if (!app.requestSingleInstanceLock()) {
@@ -47,6 +47,7 @@ function init() {
 
   tray = new Tray(icon('tray-gray.png'));
   tray.on('click', () => (win.isVisible() ? win.hide() : showWin()));
+  tray.on('right-click', showTrayMenu);
   updateTray();
 
   const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
@@ -110,14 +111,63 @@ function updateTray() {
   const trayIcon = st.callState === 'hold' ? 'tray-orange.png' : st.callState === 'call' ? 'tray-call.png' : st.callState === 'transfer' ? 'tray-error.png' : st.dnd ? 'tray-orange.png' : st.reg ? 'tray-green.png' : 'tray-error.png';
   tray.setImage(icon(trayIcon));
   tray.setToolTip('Softphone · ' + (st.callState === 'hold' ? 'удержание' : st.callState === 'call' ? 'разговор' : st.callState === 'transfer' ? 'перевод' : st.dnd ? 'не беспокоить' : st.reg ? 'в сети' : 'нет регистрации') + (st.missed ? ' · пропущено: ' + st.missed : ''));
-  const items = [
-    { label: 'Открыть', click: showWin },
-    { type: 'separator' },
-    { label: 'Не беспокоить', type: 'checkbox', checked: st.dnd, click: m => { st.dnd = m.checked; win.webContents.send('set-dnd', st.dnd); updateTray(); } },
-    { label: 'Без звонка', type: 'checkbox', checked: st.mute, click: m => { st.mute = m.checked; win.webContents.send('set-mute', st.mute); } },
-  ];
-  items.push({ type: 'separator' }, { label: 'Выход', click: () => { quitting = true; app.quit(); } });
-  tray.setContextMenu(Menu.buildFromTemplate(items));
+  updateTrayMenu();
+}
+
+function updateTrayMenu() {
+  if (trayMenuWindow && !trayMenuWindow.isDestroyed()) {
+    trayMenuWindow.webContents.send('tray-menu:state', {
+      reg: st.reg, dnd: st.dnd, callState: st.callState, missed: st.missed
+    });
+  }
+}
+
+function showTrayMenu() {
+  if (!trayMenuWindow || trayMenuWindow.isDestroyed()) {
+    trayMenuWindow = new BrowserWindow({
+      width: 238, height: 282, show: false, frame: false, transparent: true,
+      resizable: false, movable: false, minimizable: false, maximizable: false,
+      skipTaskbar: true, alwaysOnTop: true, hasShadow: false,
+      webPreferences: {
+        preload: path.join(__dirname, 'renderer', 'tray-menu-preload.js'),
+        contextIsolation: true, nodeIntegration: false
+      }
+    });
+    trayMenuWindow.loadFile(path.join(__dirname, 'renderer', 'tray-menu.html'));
+    trayMenuWindow.on('blur', () => { if (trayMenuWindow && !trayMenuWindow.isDestroyed()) trayMenuWindow.hide(); });
+    trayMenuWindow.webContents.on('did-finish-load', updateTrayMenu);
+  }
+  const b = tray.getBounds();
+  const d = screen.getDisplayNearestPoint({ x: b.x, y: b.y });
+  const a = d.workArea;
+  const w = 238, h = 282;
+  let x = Math.round(b.x + b.width / 2 - w / 2);
+  let y = Math.round(b.y - h - 8);
+  x = Math.max(a.x + 4, Math.min(x, a.x + a.width - w - 4));
+  if (y < a.y + 4) y = Math.min(a.y + a.height - h - 4, b.y + b.height + 8);
+  trayMenuWindow.setPosition(x, y);
+  updateTrayMenu();
+  trayMenuWindow.show();
+  trayMenuWindow.focus();
+}
+
+function trayMenuAction(action) {
+  if (trayMenuWindow && !trayMenuWindow.isDestroyed()) trayMenuWindow.hide();
+  if (action === 'open') showWin();
+  else if (action === 'settings' || action === 'log') {
+    showWin();
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) win.webContents.send('tray:navigate', action === 'settings' ? 'set' : 'log');
+    }, 250);
+  } else if (action === 'available' || action === 'dnd') {
+    st.dnd = action === 'dnd';
+    if (win && !win.isDestroyed()) win.webContents.send('set-dnd', st.dnd);
+    updateTray();
+  } else if (action === 'about') {
+    dialog.showMessageBox({ title: 'О программе', message: 'Softphone', detail: 'SIP-телефон для АТС Eltex', buttons: ['OK'], noLink: true });
+  } else if (action === 'exit') {
+    quitting = true; app.quit();
+  }
 }
 
 function hideIfAuto() {
@@ -125,6 +175,7 @@ function hideIfAuto() {
   if (autoShown) { win.hide(); autoShown = false; }
 }
 
+ipcMain.on('tray-menu:action', (_, action) => trayMenuAction(String(action || '')));
 ipcMain.on('win:minimize', () => win.minimize());
 ipcMain.on('win:hide', () => win.hide());
 ipcMain.on('state', (_, s) => { Object.assign(st, s); updateTray(); });

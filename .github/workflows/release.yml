@@ -21,6 +21,8 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm install
+      - name: Run SIP smoke tests
+        run: npm test
       - name: Build installer and publish GitHub Release
         run: npm run dist -- --publish always
         env:

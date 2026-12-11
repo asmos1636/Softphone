@@ -308,8 +308,13 @@ $('#tabs').addEventListener('click',e=>{if(e.target.closest('.tab')?.dataset.k==
 renderLog();drawCon('');
 // ---- звонки ----
 const startAudio=async pt=>{if(audioOn)return;audioOn=true;if(stopMeter){stopMeter();stopMeter=null}
- try{await PhoneAudio.start({pt,mic:A().mic,out:A().out,noise:A().noise,echo:A().echo,agc:A().agc,onPacket:u=>phone.rtpSend(u)})}
- catch(e){audioOn=false;const why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||e.name||'неизвестная ошибка');$('#cst').textContent=why;toast(why+' · проверьте разрешение Windows и настройки звука')}};
+ try{
+  const result=await PhoneAudio.start({pt,mic:A().mic,out:A().out,noise:A().noise,echo:A().echo,agc:A().agc,onPacket:u=>phone.rtpSend(u)});
+  if(result&&!result.micAvailable){
+   const e=result.micError||{},why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||'Микрофон недоступен');
+   $('#cst').textContent=why;toast(why+' · входящий звук звонка продолжит работать');
+  }
+ }catch(e){audioOn=false;const why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||e.name||'ошибка аудиосистемы');$('#cst').textContent=why;toast(why+' · проверьте настройки аудио Windows')} };
 function showCall(n,inc){const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
 function finishUI(){clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#call').classList.remove('on');$('#inc').classList.remove('on');$$('.c').forEach(c=>c.classList.remove('on'))}
 startCall=function(n){showCall(n,false);phone.call(n)};

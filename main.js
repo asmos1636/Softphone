@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Tray, ipcMain, nativeImage, session, Notification, dialog, screen } = require('electron');
 const { pathToFileURL } = require('url');
+const fs = require('fs');
 const path = require('path');
 const engine = require('./engine');
 const settings = require('./settings');
@@ -19,14 +20,24 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(init);
 }
 
+function audioDiagnostic(data) {
+  try {
+    const file = path.join(app.getPath('userData'), 'audio-diagnostics.log');
+    fs.appendFileSync(file, JSON.stringify({ time: new Date().toISOString(), ...data }) + '\n', 'utf8');
+  } catch (e) {}
+}
+
 function init() {
+  audioDiagnostic({ event: 'startup', appName: app.getName(), version: app.getVersion(), isPackaged: app.isPackaged, execPath: process.execPath, userData: app.getPath('userData'), platform: process.platform, arch: process.arch });
   // Разрешаем только аудиозахват для окна приложения. Остальные разрешения
   // не должны автоматически открываться всем страницам.
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
+    audioDiagnostic({ event: 'permission-request', permission: perm, mediaTypes: details && details.mediaTypes, url: wc && wc.getURL && wc.getURL() });
     const audioOnly = !details || !details.mediaTypes || details.mediaTypes.includes('audio');
     cb(perm === 'media' && audioOnly);
   });
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin, details) => {
+    audioDiagnostic({ event: 'permission-check', permission: perm, mediaTypes: details && details.mediaTypes, origin });
     const audioOnly = !details || !details.mediaTypes || details.mediaTypes.includes('audio');
     return perm === 'media' && audioOnly;
   });
@@ -194,6 +205,7 @@ function hideIfAuto() {
   if (autoShown) { win.hide(); autoShown = false; }
 }
 
+ipcMain.on('audio:diagnostic', (_, data) => audioDiagnostic({ event: 'renderer', ...(data && typeof data === 'object' ? data : { message: String(data) }) }));
 ipcMain.on('tray-menu:action', (_, action) => trayMenuAction(String(action || '')));
 ipcMain.on('win:minimize', () => win.minimize());
 ipcMain.on('win:hide', () => win.hide());

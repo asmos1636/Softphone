@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('phone', {
   answer: () => ipcRenderer.send('call:answer'),
   decline: () => ipcRenderer.send('call:decline'),
   hangup: () => ipcRenderer.send('call:hangup'),
+  toggleHold: () => ipcRenderer.send('call:hold'),
+  transfer: n => ipcRenderer.send('call:transfer', n),
   rtpSend: u8 => ipcRenderer.send('rtp:send', u8),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: p => ipcRenderer.invoke('settings:set', p),

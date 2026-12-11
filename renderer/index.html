@@ -164,6 +164,7 @@ html.app .wb:hover{background:var(--line)}
     <div class="f"><label>Сворачивать в трей</label><div class="tg on" data-pref="minimizeToTray"></div></div>
     <div class="f"><label>Окно поверх остальных при звонке</label><div class="tg on" data-pref="alwaysOnTop"></div></div>
     <div class="f"><label>Не беспокоить</label><div class="tg" id="dndtg"></div></div>
+    <div class="f"><label>Обновления</label><span id="update-status" style="font-size:11px;color:var(--t2);flex:1;text-align:right">Автопроверка при запуске</span><button class="pb" id="check-updates">Проверить</button></div>
    </div>
   </div>
  </section>
@@ -236,6 +237,15 @@ const w=$$('.wb');w[0].onclick=()=>phone.minimize();w[1].onclick=()=>phone.hide(
 const S=await phone.getSettings(),A=()=>S.audio;
 S.general=S.general||{theme:'auto',startWithWindows:true,minimizeToTray:true,alwaysOnTop:true};
 const G=()=>S.general,themeButtons=$$('#theme button');
+const updateStatus=$('#update-status'),updateButton=$('#check-updates');
+function paintUpdate(d){
+ if(!d)return;
+ const labels={dev:'Доступно в установленной версии',idle:'Автопроверка при запуске',checking:'Проверяем обновления…',available:'Найдена версия '+(d.version||''),current:'Установлена последняя версия',downloading:'Загрузка обновления: '+(d.percent||0)+'%',downloaded:'Версия '+(d.version||'')+' готова к установке',error:'Ошибка обновления: '+(d.message||'')};
+ updateStatus.textContent=labels[d.status]||'Проверка обновлений при запуске';
+ updateButton.textContent=d.status==='downloaded'?'Перезапустить':'Проверить';
+ updateButton.onclick=()=>d.status==='downloaded'?phone.installUpdate():phone.checkUpdates().then(paintUpdate);
+}
+phone.onUpdateStatus(paintUpdate);phone.getUpdateStatus().then(paintUpdate);
 const applyTheme=t=>{if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t;themeButtons.forEach(b=>b.classList.toggle('on',b.dataset.t===t))};
 applyTheme(G().theme||'auto');
 $('#theme').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;G().theme=t;applyTheme(t);phone.setSettings({general:G()})};

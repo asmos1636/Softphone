@@ -109,10 +109,19 @@ const PhoneAudio = (() => {
 
   // ---- устройства и уровень микрофона ----
   async function devices() {
-    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch (e) {}
+    // Не запрашиваем getUserMedia здесь: системный запрос разрешения может
+    // зависнуть/ждать пользователя и блокировать всю инициализацию интерфейса.
+    // Список устройств доступен и без разрешения; названия могут быть пустыми
+    // до первого разрешённого доступа к микрофону.
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+        return { mic: [], out: [] };
+      }
       const d = await navigator.mediaDevices.enumerateDevices();
-      return { mic: d.filter(x => x.kind === 'audioinput'), out: d.filter(x => x.kind === 'audiooutput') };
+      return {
+        mic: d.filter(x => x.kind === 'audioinput'),
+        out: d.filter(x => x.kind === 'audiooutput')
+      };
     } catch (e) {
       return { mic: [], out: [] };
     }

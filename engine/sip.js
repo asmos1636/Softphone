@@ -227,9 +227,9 @@ class Sip extends EventEmitter {
     let n = 0; const iv = setInterval(() => { if (c.acked || this.call !== c || ++n > 6) return clearInterval(iv); this.raw(ok); }, 500);
     this.emit('answered', { pt: c.pt });
   }
-  decline() {
+  decline(missed = false) {
     const c = this.call; if (!c || c.dir !== 'in' || c.answered) return;
-    this.reply(c.invite, 486, 'Busy Here', { tag: c.localTag }); this.endCall('Отклонён');
+    this.reply(c.invite, 486, 'Busy Here', { tag: c.localTag }); this.endCall(missed ? 'Не беспокоить' : 'Отклонён', missed);
   }
   hangup() {
     const c = this.call; if (!c) return;

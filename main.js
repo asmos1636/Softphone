@@ -9,7 +9,7 @@ const MASK = '••••••••';
 
 const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', n));
 const st = { dnd: false, mute: false, reg: false, missed: 0, inCall: false, callState: 'idle' };
-let win, tray, trayMenuWindow, quitting = false, autoShown = false;
+let win, tray, trayMenuWindow, aboutWindow, quitting = false, autoShown = false;
 let updateState = { status: app.isPackaged ? 'idle' : 'dev' };
 
 if (!app.requestSingleInstanceLock()) {
@@ -164,10 +164,28 @@ function trayMenuAction(action) {
     if (win && !win.isDestroyed()) win.webContents.send('set-dnd', st.dnd);
     updateTray();
   } else if (action === 'about') {
-    dialog.showMessageBox({ title: 'О программе', message: 'Softphone', detail: 'SIP-телефон для АТС Eltex', buttons: ['OK'], noLink: true });
+    showAbout();
   } else if (action === 'exit') {
     quitting = true; app.quit();
   }
+}
+
+
+function showAbout() {
+  if (aboutWindow && !aboutWindow.isDestroyed()) {
+    aboutWindow.show();
+    aboutWindow.focus();
+    return;
+  }
+  aboutWindow = new BrowserWindow({
+    width: 390, height: 440, parent: win, modal: true, show: false,
+    frame: false, resizable: false, maximizable: false, minimizable: false,
+    backgroundColor: '#11131a',
+    webPreferences: { contextIsolation: true, nodeIntegration: false }
+  });
+  aboutWindow.loadFile(path.join(__dirname, 'renderer', 'about.html'));
+  aboutWindow.once('ready-to-show', () => { if (aboutWindow && !aboutWindow.isDestroyed()) aboutWindow.show(); });
+  aboutWindow.on('closed', () => { aboutWindow = null; });
 }
 
 function hideIfAuto() {

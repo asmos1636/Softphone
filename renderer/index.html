@@ -299,11 +299,14 @@ const startAudio=async pt=>{if(audioOn)return;audioOn=true;if(stopMeter){stopMet
  try{await PhoneAudio.start({pt,mic:A().mic,out:A().out,noise:A().noise,echo:A().echo,agc:A().agc,onPacket:u=>phone.rtpSend(u)})}
  catch(e){audioOn=false;$('#cst').textContent='Нет доступа к микрофону'}};
 function showCall(n,inc){const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
-function finishUI(){clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();$('#call').classList.remove('on');$('#inc').classList.remove('on');$$('.c').forEach(c=>c.classList.remove('on'))}
+function finishUI(){clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#call').classList.remove('on');$('#inc').classList.remove('on');$$('.c').forEach(c=>c.classList.remove('on'))}
 startCall=function(n){showCall(n,false);phone.call(n)};
 $('#hang').onclick=()=>{phone.hangup()};
 phone.onRtp(({pt,data})=>PhoneAudio.push(data,pt));
 phone.onCallState(d=>{
+ if(d.s==='hold'){callButtons[1].classList.toggle('on',!!d.held);callButtons[1].lastChild.textContent=d.held?'Возобновить':'Удержание';PhoneAudio.setMute(!!d.held||callButtons[0].classList.contains('on'));toast(d.held?'Звонок на удержании':'Звонок возобновлён')}
+ else if(d.s==='hold-error')toast('Не удалось изменить удержание: '+(d.reason||''));
+ else if(d.s==='transfer')toast(d.status==='completed'?'Перевод выполнен':d.status==='accepted'?'Запрос перевода принят':d.status==='progress'?'Перевод: '+(d.reason||'выполняется'):'Ошибка перевода: '+(d.reason||''));
  if(d.s==='ringing'){$('#cst').textContent='Вызов…';
   if(d.early){PhoneAudio.stopRing();startAudio(d.pt)}else if(!ringbackOn){ringbackOn=true;PhoneAudio.ringback(A().out)}}
  else if(d.s==='answered'){ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
@@ -320,8 +323,11 @@ phone.onIncoming(c=>{names[c.number]=c.name;pendingPt=c.pt;$('#iname').textConte
 $('#acc').onclick=async()=>{const n=$('#inc').dataset.n;PhoneAudio.stopRing();$('#inc').classList.remove('on');showCall(n,true);await startAudio(pendingPt);phone.answer()};
 $('#dec').onclick=()=>{PhoneAudio.stopRing();$('#inc').classList.remove('on');phone.decline()};
 // ---- кнопки на экране разговора ----
-const callButtons=$$('#ctl .c');callButtons[0].addEventListener('click',()=>setTimeout(()=>PhoneAudio.setMute(callButtons[0].classList.contains('on')),0));
-callButtons.slice(1).forEach(b=>{b.style.opacity='.35';b.title='Скоро';b.addEventListener('click',e=>e.stopPropagation(),true)});
+const callButtons=$$('#ctl .c');
+callButtons[0].addEventListener('click',()=>setTimeout(()=>PhoneAudio.setMute(callButtons[0].classList.contains('on')||callButtons[1].classList.contains('on')),0));
+callButtons[1].addEventListener('click',e=>{e.stopPropagation();phone.toggleHold() },true);
+callButtons[3].addEventListener('click',e=>{e.stopPropagation();const n=prompt('Перевести звонок на номер:');if(n&&n.trim())phone.transfer(n.trim())},true);
+[callButtons[2],callButtons[4],callButtons[5]].forEach(b=>{b.style.opacity='.35';b.title='Пока не реализовано';b.addEventListener('click',e=>e.stopPropagation(),true)});
 // ---- настройки: учётная запись ----
 const ai=$$('#s-acc>.card input'),adv=$$('#s-acc details input'),ts=$('#s-acc details select');
 [ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server,S.account.domain,S.account.user,S.account.password];adv[0].value=S.account.expires;adv[1].value=S.account.keepalive;

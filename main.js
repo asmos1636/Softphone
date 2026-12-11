@@ -10,6 +10,7 @@ const MASK = '••••••••';
 const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', n));
 const st = { dnd: false, mute: false, reg: false, missed: 0, inCall: false };
 let win, tray, quitting = false, autoShown = false;
+let updateState = { status: app.isPackaged ? 'idle' : 'dev' };
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -41,7 +42,6 @@ function init() {
   updateTray();
 
   const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
-  let updateState = { status: app.isPackaged ? 'idle' : 'dev' };
   const setUpdateState = d => { updateState = d; send('updates:status', d); };
   if (app.isPackaged) {
     autoUpdater.autoDownload = true;

@@ -331,7 +331,7 @@ function fill(sel,list,cur,key){sel.textContent='';sel.add(new Option('По ум
  sel.value=cur;if(sel.value!==cur)sel.value='';sel.onchange=()=>{A()[key]=sel.value;saveAud();if(key==='mic')restartMeter()}}
 fill(ss[0],D.mic,A().mic,'mic');fill(ss[1],D.out,A().out,'out');fill(ss[2],D.out,A().ring,'ring');
 const tg=$$('#s-snd .tg');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
-const rows=$('#rts .rt'),customRow=rows[4],customLabel=customRow&&customRow.querySelector('span'),customPreview=customRow&&customRow.querySelector('.pb');
+const rows=$$('#rts .rt'),customRow=rows[4],customLabel=customRow&&customRow.querySelector('span'),customPreview=customRow&&customRow.querySelector('.pb');
 function paintRingtone(){
  rows.forEach((r,i)=>r.classList.toggle('on',A().customRingtone?i===4:i===A().ringtone));
  if(customLabel)customLabel.textContent=A().customRingtoneName||'Свой файл…';

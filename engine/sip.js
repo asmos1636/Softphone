@@ -328,13 +328,13 @@ class Sip extends EventEmitter {
   // ---- RTP ----
   startRtpState(c) { c.seq = crypto.randomBytes(2).readUInt16BE(0); c.ts = crypto.randomBytes(4).readUInt32BE(0); c.ssrc = crypto.randomBytes(4).readUInt32BE(0); }
   sendRtp(payload) {
-    const c = this.call; if (!c || !c.answered || !c.remoteRtp || !this.rtp) return;
+    const c = this.call; if (!c || !c.answered || c.held || c.remoteHeld || !c.remoteRtp || !this.rtp) return;
     const h = Buffer.alloc(12); h[0] = 0x80; h[1] = c.pt; h.writeUInt16BE(c.seq = (c.seq + 1) & 0xffff, 2);
     h.writeUInt32BE(c.ts = (c.ts + payload.length) >>> 0, 4); h.writeUInt32BE(c.ssrc, 8);
     this.rtp.send(Buffer.concat([h, payload]), c.remoteRtp.port, c.remoteRtp.ip);
   }
   onRtp(m) {
-    const c = this.call; if (!c || m.length < 13 || (m[1] & 0x7f) !== c.pt) return;
+    const c = this.call; if (!c || c.held || m.length < 13 || (m[1] & 0x7f) !== c.pt) return;
     let off = 12 + (m[0] & 0x0f) * 4; if (m[0] & 0x10) off += 4 + m.readUInt16BE(off + 2) * 4;
     this.emit('rtp', m.subarray(off), c.pt);
   }

@@ -223,7 +223,7 @@ $('#dec').onclick=()=>$('#inc').classList.remove('on');
 $('#acc').onclick=()=>{$('#inc').classList.remove('on');startCall($('#inc').dataset.n)};
 $('#seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#seg button').forEach(x=>x.classList.toggle('on',x===b));$$('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.s))};
 $('#theme').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#theme button').forEach(x=>x.classList.toggle('on',x===b));const t=b.dataset.t;if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t};
-$('#rts').innerHTML=['Классика','Мягкий','Офис','Колокольчик'].map((n,i)=>`<div class="rt${i?'':' on'}"><div class="r"></div><span>${n}</span><button class="pb">▶</button></div>`).join('')+'<div class="rt"><div class="r"></div><span style="color:var(--acc)">Свой файл…</span></div>';
+$('#rts').innerHTML=['Классика','Мягкий','Офис','Колокольчик'].map((n,i)=>`<div class="rt${i?'':' on'}"><div class="r"></div><span>${n}</span><button class="pb">▶</button></div>`).join('')+'<div class="rt" data-custom="1"><div class="r"></div><span style="color:var(--acc)">Свой файл…</span><button class="pb" type="button">▶</button></div>';
 $('#rts').onclick=e=>{const r=e.target.closest('.rt');if(r&&!e.target.closest('.pb')){$$('.rt').forEach(x=>x.classList.toggle('on',x===r))}};
 $$('.tg:not(#dndtg)').forEach(t=>t.onclick=()=>t.classList.toggle('on'));
 $('#meter').innerHTML='<i></i>'.repeat(14);
@@ -307,7 +307,7 @@ phone.onCallState(d=>{
   if(d.dir==='out'&&!d.answered&&$('#call').classList.contains('on'))$('#cst').textContent=d.reason;
   PhoneAudio.endTone(A().out).finally(()=>setTimeout(finishUI,d.dir==='out'&&!d.answered?1500:900))}});
 // ---- входящий ----
-const ringNow=()=>PhoneAudio.ring(A().ringtone,A().ring,A().ringVol);
+const ringNow=()=>A().customRingtone?PhoneAudio.ringFile(A().customRingtone,A().ring,A().ringVol):PhoneAudio.ring(A().ringtone,A().ring,A().ringVol);
 const os=silence;silence=function(v){os(v);if(v)PhoneAudio.stopRing();else if($('#inc').classList.contains('on'))ringNow()};
 phone.onIncoming(c=>{names[c.number]=c.name;pendingPt=c.pt;$('#iname').textContent=c.name;$('#iav').textContent=(c.name||'?')[0];$('#inc').dataset.n=c.number;
  silence(c.mute);$('#inc').classList.add('on');if(!c.mute)ringNow()});
@@ -331,8 +331,27 @@ function fill(sel,list,cur,key){sel.textContent='';sel.add(new Option('По ум
  sel.value=cur;if(sel.value!==cur)sel.value='';sel.onchange=()=>{A()[key]=sel.value;saveAud();if(key==='mic')restartMeter()}}
 fill(ss[0],D.mic,A().mic,'mic');fill(ss[1],D.out,A().out,'out');fill(ss[2],D.out,A().ring,'ring');
 const tg=$$('#s-snd .tg');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
-const r5=$$('#rts .rt');r5[4]&&r5[4].remove();const rows=$$('#rts .rt');
-rows.forEach((r,i)=>{r.classList.toggle('on',i===A().ringtone);r.addEventListener('click',e=>{if(e.target.closest('.pb')){PhoneAudio.preview(i,A().ring,A().ringVol);return}A().ringtone=i;saveAud()})});
+const rows=$('#rts .rt'),customRow=rows[4],customLabel=customRow&&customRow.querySelector('span'),customPreview=customRow&&customRow.querySelector('.pb');
+function paintRingtone(){
+ rows.forEach((r,i)=>r.classList.toggle('on',A().customRingtone?i===4:i===A().ringtone));
+ if(customLabel)customLabel.textContent=A().customRingtoneName||'Свой файл…';
+}
+async function chooseCustomRingtone(){
+ try{
+  const picked=await phone.chooseRingtone();if(!picked||!picked.url)return;
+  A().customRingtone=picked.url;A().customRingtoneName=picked.name||'Свой рингтон';A().ringtone=-1;saveAud();paintRingtone();
+  PhoneAudio.previewFile(A().customRingtone,A().ring,A().ringVol);
+ }catch(e){toast('Не удалось выбрать рингтон')}
+}
+rows.slice(0,4).forEach((r,i)=>r.addEventListener('click',e=>{
+ if(e.target.closest('.pb')){PhoneAudio.preview(i,A().ring,A().ringVol);return}
+ A().ringtone=i;A().customRingtone='';A().customRingtoneName='';saveAud();paintRingtone()
+}));
+if(customRow)customRow.addEventListener('click',e=>{
+ e.stopPropagation();if(e.target.closest('.pb')){if(A().customRingtone)PhoneAudio.previewFile(A().customRingtone,A().ring,A().ringVol);else chooseCustomRingtone();return}
+ chooseCustomRingtone()
+});
+paintRingtone();
 const vol=$('#s-snd input[type=range]');vol.value=A().ringVol;vol.onchange=()=>{A().ringVol=+vol.value;saveAud()};
 const pb=$$('#s-snd .f .pb');pb[0].onclick=()=>PhoneAudio.beep(A().out);pb[1].onclick=()=>PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
 async function restartMeter(){const tk=++mt;if(stopMeter){stopMeter();stopMeter=null}

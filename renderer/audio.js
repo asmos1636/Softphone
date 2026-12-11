@@ -40,25 +40,33 @@ const PhoneAudio = (() => {
     await resumed;
     if (ctx.state !== 'running') throw new Error('AudioContext не запущен: ' + ctx.state);
     const audio = { echoCancellation: o.echo !== false, noiseSuppression: o.noise !== false, autoGainControl: !!o.agc, channelCount: 1 };
+    let micError = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...(o.mic ? { deviceId: { exact: o.mic } } : {}) } });
     } catch (e) {
-      // Если сохранённое устройство исчезло, пробуем системный микрофон.
-      if (!o.mic || e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError' || e.name === 'SecurityError') throw e;
-      stream = await navigator.mediaDevices.getUserMedia({ audio });
+      // Если сохранённое устройство исчезло или занято, пробуем системный микрофон.
+      if (o.mic && !['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(e.name)) {
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+        catch (fallbackError) { micError = fallbackError; }
+      } else micError = e;
     }
-    const src = ctx.createMediaStreamSource(stream); proc = ctx.createScriptProcessor(512, 1, 1);
+    // Воспроизведение RTP не должно зависеть от доступности микрофона.
+    // ScriptProcessor остаётся подключённым к выходу даже без входного MediaStream.
+    const src = stream ? ctx.createMediaStreamSource(stream) : null;
+    proc = ctx.createScriptProcessor(512, 1, 1);
     let cap = [];
     proc.onaudioprocess = e => {
       const inp = e.inputBuffer.getChannelData(0), out = e.outputBuffer.getChannelData(0);
-      for (let i = 0; i < inp.length; i++) { cap.push(muted ? 0 : inp[i]); if (cap.length === 160) { onPacket && onPacket(enc(cap, pt)); cap = []; } }
+      for (let i = 0; i < inp.length; i++) { cap.push(!stream || muted ? 0 : inp[i]); if (cap.length === 160) { onPacket && onPacket(enc(cap, pt)); cap = []; } }
       for (let i = 0; i < out.length; i++) {
         if (!playing) { if (queue.length >= 3) playing = true; else { out[i] = 0; continue; } }
         if (!cur || idx >= cur.length) { cur = queue.shift(); idx = 0; if (!cur) { playing = false; out[i] = 0; continue; } }
         out[i] = cur[idx++];
       }
     };
-    src.connect(proc); proc.connect(ctx.destination);
+    if (src) src.connect(proc);
+    proc.connect(ctx.destination);
+    return { micAvailable: !!stream, micError: micError ? { name: micError.name, message: micError.message } : null };
   }
   function push(u8, p) { if (!ctx) return; queue.push(dec(u8, p)); while (queue.length > 12) queue.shift(); }
   async function setOutput(deviceId) { if (ctx && ctx.setSinkId) await ctx.setSinkId(deviceId || '').catch(() => {}); }

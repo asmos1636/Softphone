@@ -160,9 +160,9 @@ html.app .wb:hover{background:var(--line)}
    <div class="cap">Оформление</div>
    <div class="seg" id="theme"><button class="on" data-t="auto">Авто</button><button data-t="light">Светлая</button><button data-t="dark">Тёмная</button></div>
    <div class="card">
-    <div class="f"><label>Запускать вместе с Windows</label><div class="tg on"></div></div>
-    <div class="f"><label>Сворачивать в трей</label><div class="tg on"></div></div>
-    <div class="f"><label>Окно поверх остальных при звонке</label><div class="tg on"></div></div>
+    <div class="f"><label>Запускать вместе с Windows</label><div class="tg on" data-pref="startWithWindows"></div></div>
+    <div class="f"><label>Сворачивать в трей</label><div class="tg on" data-pref="minimizeToTray"></div></div>
+    <div class="f"><label>Окно поверх остальных при звонке</label><div class="tg on" data-pref="alwaysOnTop"></div></div>
     <div class="f"><label>Не беспокоить</label><div class="tg" id="dndtg"></div></div>
    </div>
   </div>
@@ -172,7 +172,7 @@ html.app .wb:hover{background:var(--line)}
 
  <div class="ov" id="call"><div class="av big" id="cav">А</div><h3 id="cname"></h3><p id="cst"></p>
   <div class="ctl" id="ctl"></div>
-  <select class="devsel"><option>🎧 Наушники (гарнитура)</option><option>🔊 Динамики</option></select>
+  <select class="devsel" aria-label="Устройство вывода во время разговора"><option value="">По умолчанию</option></select>
   <button class="go end" id="hang" aria-label="Завершить"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor" stroke="none"/></svg></button></div>
 
  <div class="ov ring" id="inc"><div class="av big" id="iav">И</div><h3 id="iname"></h3><p id="inote">Входящий звонок</p>
@@ -234,6 +234,12 @@ if(window.phone){(async()=>{
 document.documentElement.classList.add('app');
 const w=$$('.wb');w[0].onclick=()=>phone.minimize();w[1].onclick=()=>phone.hide();
 const S=await phone.getSettings(),A=()=>S.audio;
+S.general=S.general||{theme:'auto',startWithWindows:true,minimizeToTray:true,alwaysOnTop:true};
+const G=()=>S.general,themeButtons=$$('#theme button');
+const applyTheme=t=>{if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t;themeButtons.forEach(b=>b.classList.toggle('on',b.dataset.t===t))};
+applyTheme(G().theme||'auto');
+$('#theme').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;G().theme=t;applyTheme(t);phone.setSettings({general:G()})};
+$$('#s-gen .tg[data-pref]').forEach(b=>{const k=b.dataset.pref;b.classList.toggle('on',!!G()[k]);b.onclick=()=>{G()[k]=!G()[k];b.classList.toggle('on',!!G()[k]);phone.setSettings({general:G()})}});
 let reg=S.reg,audioOn=false,ringbackOn=false,pendingPt=8,mt=0,stopMeter=null;const names={};
 // ---- статус линии ----
 function paintReg(){
@@ -330,6 +336,9 @@ function fill(sel,list,cur,key){sel.textContent='';sel.add(new Option('По ум
  for(const x of list)if(x.deviceId!=='default'&&x.deviceId!=='communications')sel.add(new Option(x.label||('Устройство '+(++k)),x.deviceId));
  sel.value=cur;if(sel.value!==cur)sel.value='';sel.onchange=()=>{A()[key]=sel.value;saveAud();if(key==='mic')restartMeter()}}
 fill(ss[0],D.mic,A().mic,'mic');fill(ss[1],D.out,A().out,'out');fill(ss[2],D.out,A().ring,'ring');
+const callOut=$('.devsel');callOut.textContent='';callOut.add(new Option('По умолчанию',''));let outIndex=0;
+for(const x of D.out)if(x.deviceId!=='default'&&x.deviceId!=='communications')callOut.add(new Option(x.label||('Устройство '+(++outIndex)),x.deviceId));
+callOut.value=A().out||'';callOut.onchange=()=>{A().out=callOut.value;saveAud();PhoneAudio.setOutput(A().out)};
 const tg=$$('#s-snd .tg');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
 const rows=$$('#rts .rt'),customRow=rows[4],customLabel=customRow&&customRow.querySelector('span'),customPreview=customRow&&customRow.querySelector('.pb');
 function paintRingtone(){

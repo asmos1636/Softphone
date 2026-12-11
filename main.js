@@ -21,7 +21,7 @@ function init() {
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media'));
   session.defaultSession.setPermissionCheckHandler(() => true);
   cfg = settings.load();
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
 
   win = new BrowserWindow({
     width: 380, height: 680, minWidth: 380, maxWidth: 380, minHeight: 680, maxHeight: 680,
@@ -31,7 +31,8 @@ function init() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
-  // Крестик не закрывает программу, а убирает окно в трей
+  // Крестик убирает окно в трей; сворачивание управляется настройкой.
+  win.on('minimize', e => { if (cfg.general.minimizeToTray) { e.preventDefault(); win.hide(); } });
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
 
   tray = new Tray(icon('tray-gray.png'));
@@ -45,12 +46,12 @@ function init() {
   engine.on('incoming', call => {
     if (st.dnd) { engine.decline(true); return; }
     autoShown = !win.isVisible();
-    win.setAlwaysOnTop(true, 'screen-saver');
+    win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver');
     win.showInactive();                       // выезжает из трея, не забирая фокус
     send('incoming', { ...call, mute: st.mute });
   });
   engine.on('ringing', d => send('call:state', { s: 'ringing', ...d }));
-  engine.on('answered', d => send('call:state', { s: 'answered', ...d }));
+  engine.on('answered', d => { win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); send('call:state', { s: 'answered', ...d }); });
   engine.on('ended', d => {
     if (d.missed) {
       st.missed++; updateTray();
@@ -100,8 +101,8 @@ function hideIfAuto() {
 ipcMain.on('win:minimize', () => win.minimize());
 ipcMain.on('win:hide', () => win.hide());
 ipcMain.on('state', (_, s) => { Object.assign(st, s); updateTray(); });
-ipcMain.on('call:start', (_, n) => engine.callTo(String(n)));
-ipcMain.on('call:answer', () => { engine.answer(); win.setAlwaysOnTop(false); });
+ipcMain.on('call:start', (_, n) => { if (cfg.general.alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver'); engine.callTo(String(n)); });
+ipcMain.on('call:answer', () => { engine.answer(); win.setAlwaysOnTop(!!cfg.general.alwaysOnTop, 'screen-saver'); });
 ipcMain.on('call:decline', () => engine.decline());
 ipcMain.on('call:hangup', () => engine.hangup());
 ipcMain.on('rtp:send', (_, u8) => engine.sendRtp(Buffer.from(u8)));
@@ -124,6 +125,12 @@ ipcMain.handle('settings:set', (_, p) => {
     cfg.account = { ...cfg.account, ...p.account };
   }
   if (p.audio) cfg.audio = { ...cfg.audio, ...p.audio };
+  if (p.general) {
+    cfg.general = { ...cfg.general, ...p.general };
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
+    if (!cfg.general.alwaysOnTop) win.setAlwaysOnTop(false);
+    else if (win && win.isVisible()) win.setAlwaysOnTop(true, 'screen-saver');
+  }
   settings.save(cfg);
   if (restart) startEngine();
 });

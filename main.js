@@ -20,8 +20,16 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 function init() {
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media'));
-  session.defaultSession.setPermissionCheckHandler(() => true);
+  // Разрешаем только аудиозахват для окна приложения. Остальные разрешения
+  // не должны автоматически открываться всем страницам.
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
+    const audioOnly = !details || !details.mediaTypes || details.mediaTypes.includes('audio');
+    cb(perm === 'media' && audioOnly);
+  });
+  session.defaultSession.setPermissionCheckHandler((wc, perm, origin, details) => {
+    const audioOnly = !details || !details.mediaTypes || details.mediaTypes.includes('audio');
+    return perm === 'media' && audioOnly;
+  });
   cfg = settings.load();
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
 

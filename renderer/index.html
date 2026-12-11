@@ -143,7 +143,7 @@ html.app .wb:hover{background:var(--line)}
    <div class="cap">Устройства</div>
    <div class="card">
     <div class="f"><label>Микрофон</label><select><option>Микрофон гарнитуры</option><option>Встроенный микрофон</option></select></div>
-    <div class="f"><label>Уровень</label><div class="meter" id="meter"></div></div>
+    <div class="f"><label>Уровень</label><div class="meter" id="meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="f" style="border:0;padding-top:0"><span id="mic-status" style="font-size:11px;color:var(--t2)">Ожидание микрофона…</span></div>
     <div class="f"><label>Наушники</label><select><option>Наушники (гарнитура)</option><option>Динамики</option></select><button class="pb">Проверить</button></div>
     <div class="f"><label>Звонок</label><select><option>Динамики</option><option>Наушники (гарнитура)</option><option>Оба устройства</option></select><button class="pb">Проверить</button></div>
    </div>
@@ -387,9 +387,21 @@ paintRingtone();
 const vol=$('#s-snd input[type=range]');vol.value=A().ringVol;vol.onchange=()=>{A().ringVol=+vol.value;saveAud()};
 const pb=$$('#s-snd .f .pb');pb[0].onclick=()=>PhoneAudio.beep(A().out);pb[1].onclick=()=>PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
 async function restartMeter(){const tk=++mt;if(stopMeter){stopMeter();stopMeter=null}
+ const status=$('#mic-status'),bars=$$('#meter i');bars.forEach(b=>b.style.height='4px');
  if(audioOn||!$('#v-set').classList.contains('on')||!$('#s-snd').classList.contains('on'))return;
- const bars=$$('#meter i'),s=await PhoneAudio.meter(A().mic,l=>bars.forEach((b,i)=>b.style.height=(i<l*14?4+(i/14)*14:4)+'px'));
- if(tk!==mt){s();return}stopMeter=s}
+ if(status)status.textContent='Проверка микрофона…';
+ try{
+  const s=await PhoneAudio.meter(A().mic,l=>{
+   bars.forEach((b,i)=>b.style.height=(i<l*14?4+(i/14)*14:4)+'px');
+   if(status)status.textContent=l>.015?'Микрофон работает':'Говорите в микрофон';
+  });
+  if(tk!==mt){s();return}stopMeter=s;
+ }catch(e){
+  if(tk!==mt)return;
+  const messages={NotAllowedError:'Нет разрешения Windows на микрофон',PermissionDeniedError:'Доступ к микрофону запрещён',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другой программой',OverconstrainedError:'Выбранное устройство недоступно',SecurityError:'Windows заблокировала доступ к микрофону'};
+  if(status)status.textContent=messages[e.name]||('Ошибка микрофона: '+(e.message||e.name));
+ }
+}
 $('#tabs').addEventListener('click',restartMeter);$('#seg').addEventListener('click',restartMeter);
 })()}
 </script>

@@ -224,7 +224,7 @@ function silence(v){$('#sil').classList.toggle('on',v);$('#sill').textContent=v?
 $('#sil').onclick=()=>silence(!$('#sil').classList.contains('on'));
 $('#dec').onclick=()=>$('#inc').classList.remove('on');
 $('#acc').onclick=()=>{$('#inc').classList.remove('on');startCall($('#inc').dataset.n)};
-$('#seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#seg button').forEach(x=>x.classList.toggle('on',x===b));$$('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.s))};
+$('#seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#seg button').forEach(x=>x.classList.toggle('on',x===b));$$('.sec').forEach(s=>s.classList.toggle('on',s.id==='s-'+b.dataset.s));if(b.dataset.s==='snd')restartMeter()};
 $('#theme').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('#theme button').forEach(x=>x.classList.toggle('on',x===b));const t=b.dataset.t;if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t};
 $('#rts').innerHTML=['Классика','Мягкий','Офис','Колокольчик'].map((n,i)=>`<div class="rt${i?'':' on'}"><div class="r"></div><span>${n}</span><button class="pb">▶</button></div>`).join('')+'<div class="rt" data-custom="1"><div class="r"></div><span style="color:var(--acc)">Свой файл…</span><button class="pb" type="button">▶</button></div>';
 $('#rts').onclick=e=>{const r=e.target.closest('.rt');if(r&&!e.target.closest('.pb')){$$('.rt').forEach(x=>x.classList.toggle('on',x===r))}};
@@ -388,7 +388,7 @@ const vol=$('#s-snd input[type=range]');vol.value=A().ringVol;vol.onchange=()=>{
 const pb=$$('#s-snd .f .pb');pb[0].onclick=()=>PhoneAudio.beep(A().out);pb[1].onclick=()=>PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
 async function restartMeter(){const tk=++mt;const previous=stopMeter;stopMeter=null;if(previous){try{await previous()}catch(e){}}
  if(tk!==mt)return;
- const status=$('#mic-status'),bars=$('#meter i');bars.forEach(b=>b.style.height='4px');
+ const status=$('#mic-status'),bars=$$('#meter i');bars.forEach(b=>b.style.height='4px');
  if(audioOn||!$('#v-set').classList.contains('on')||!$('#s-snd').classList.contains('on'))return;
  if(status)status.textContent='Проверка микрофона…';
  try{

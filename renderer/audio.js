@@ -87,6 +87,7 @@ const PhoneAudio = (() => {
     const a = new Audio(url); customAudio = a; a.loop = true; a.preload = 'auto';
     a.volume = Math.max(0, Math.min(1, vol / 100));
     if (dev && a.setSinkId) await a.setSinkId(dev).catch(() => {});
+    if (customAudio !== a) return;
     a.onerror = () => { if (customAudio === a) stopRing(); };
     try { await a.play(); } catch (e) { if (customAudio === a) stopRing(); }
   }

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Softphone</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font:14px "Segoe UI",Arial,sans-serif;color:#f4f4f5}
+.menu{position:relative;margin:3px;width:232px;height:276px;padding:7px;background:linear-gradient(145deg,rgba(35,37,42,.98),rgba(17,19,24,.98));border:1px solid rgba(220,224,233,.55);border-radius:13px;box-shadow:0 12px 32px rgba(0,0,0,.52),inset 0 1px rgba(255,255,255,.09);backdrop-filter:blur(18px)}
+.item{height:39px;width:100%;display:flex;align-items:center;gap:12px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}
+.item:hover{background:rgba(255,255,255,.095)}
+.item:active{background:rgba(255,255,255,.15)}
+.brand{height:48px;margin-bottom:3px;font-weight:600}
+.brand .appicon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(145deg,#202127,#050608);border:1px solid rgba(224,190,92,.7);box-shadow:0 0 10px rgba(230,180,55,.16)}
+.brand svg{width:23px;height:23px;fill:#f4bd3d;filter:drop-shadow(0 1px 3px rgba(255,192,50,.35))}
+.chev{margin-left:auto;color:#c5c6ca;font-size:18px;font-weight:300}
+.dot{width:11px;height:11px;border-radius:50%;background:#32df35;box-shadow:0 0 8px rgba(50,223,53,.6);margin-left:2px;flex:none}
+.dot.off{background:#ff4c43;box-shadow:0 0 8px rgba(255,76,67,.5)}
+.ico{width:18px;height:18px;color:#d9dce2;display:grid;place-items:center;flex:none}
+.ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sep{height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.17),transparent);margin:4px 1px}
+.sub{display:none;position:absolute;left:calc(100% - 2px);top:49px;width:174px;padding:6px;background:rgba(25,27,32,.99);border:1px solid rgba(220,224,233,.42);border-radius:10px;box-shadow:0 10px 26px rgba(0,0,0,.5)}
+.sub.show{display:block}
+.sub .item{height:36px;font-size:13px}
+.small-dot{width:8px;height:8px;border-radius:50%;background:#32df35;box-shadow:0 0 6px rgba(50,223,53,.55)}
+.small-dot.orange{background:#ff9f0a;box-shadow:0 0 6px rgba(255,159,10,.5)}
+</style>
+</head>
+<body>
+<div class="menu">
+ <button class="item brand" data-action="open">
+  <span class="appicon"><svg viewBox="0 0 24 24"><path d="M7.1 3.8c.5-.5 1.3-.6 1.9-.2l2.2 1.5c.6.4.8 1.2.5 1.8l-1 2.1a14 14 0 0 0 4.3 4.3l2.1-1c.7-.3 1.4-.1 1.8.5l1.5 2.2c.4.6.3 1.4-.2 1.9l-1.3 1.3c-.8.8-2 1.1-3.1.7A19 19 0 0 1 5.1 8.2c-.4-1.1-.1-2.3.7-3.1z"/></svg></span>
+  <span>Softphone</span><span class="chev">›</span>
+ </button>
+ <button class="item" id="status">
+  <span class="dot" id="statusDot"></span><span id="statusText">Доступен</span><span class="chev">›</span>
+ </button>
+ <div class="sub" id="statusSub">
+  <button class="item" data-action="available"><span class="small-dot"></span>Доступен</button>
+  <button class="item" data-action="dnd"><span class="small-dot orange"></span>Не беспокоить</button>
+ </div>
+ <button class="item" data-action="settings"><span class="ico"><svg viewBox="0 0 24 24"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="m19.4 13.5 1.1.9-1.2 2.1-1.4-.5a7.8 7.8 0 0 1-1.5.9l-.2 1.5h-2.4l-.3-1.5a7.8 7.8 0 0 1-1.5-.9l-1.4.5-1.2-2.1 1.1-.9a7 7 0 0 1 0-1.8l-1.1-.9 1.2-2.1 1.4.5a7.8 7.8 0 0 1 1.5-.9l.3-1.5h2.4l.2 1.5a7.8 7.8 0 0 1 1.5.9l1.4-.5 1.2 2.1-1.1.9a7 7 0 0 1 0 1.8Z"/></svg></span>Настройки</button>
+ <button class="item" data-action="log"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 19V9h4v10M10 19V5h4v14M16 19v-7h4v7"/></svg></span>Журнал звонков</button>
+ <button class="item" data-action="about"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/></svg></span>О программе</button>
+ <div class="sep"></div>
+ <button class="item" data-action="exit"><span class="ico"><svg viewBox="0 0 24 24"><path d="M10 17l5-5-5-5M15 12H3M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg></span>Выход</button>
+</div>
+<script>
+const statusSub=document.getElementById('statusSub');
+document.getElementById('status').addEventListener('click',()=>statusSub.classList.toggle('show'));
+document.addEventListener('click',e=>{if(!e.target.closest('#status')&&!e.target.closest('#statusSub'))statusSub.classList.remove('show')});
+document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>window.trayMenu.action(el.dataset.action)));
+window.trayMenu.onState(s=>{
+ const busy=['call','hold','transfer'].includes(s.callState);
+ const available=!!s.reg&&!s.dnd;
+ document.getElementById('statusText').textContent=s.dnd?'Не беспокоить':available?'Доступен':busy?'На звонке':'Нет регистрации';
+ const dot=document.getElementById('statusDot');
+ dot.classList.toggle('off',!available&&!busy);
+ dot.style.background=s.dnd?'#ff9f0a':available?'#32df35':busy?'#25c6db':'#ff4c43';
+});
+</script>
+</body></html>

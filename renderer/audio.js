@@ -155,6 +155,8 @@ const PhoneAudio = (() => {
   }
   async function meter(devId, cb) {
     let s, c, tm;
+    const diagnostic = data => { try { window.phone && window.phone.audioDiagnostic && window.phone.audioDiagnostic(data); } catch (e) {} };
+    diagnostic({ stage: 'meter-start', hasSelectedDevice: !!devId, mediaDevices: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), secureContext: window.isSecureContext, userAgent: navigator.userAgent });
     // Пробуем выбранное устройство, затем системное с минимальными
     // ограничениями драйвера, затем стандартный запрос Chromium.
     const attempts = [];
@@ -162,14 +164,19 @@ const PhoneAudio = (() => {
     attempts.push({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     attempts.push({ audio: true });
     let lastError;
-    for (const constraints of attempts) {
-      try { s = await navigator.mediaDevices.getUserMedia(constraints); break; }
-      catch (e) {
+    for (let i = 0; i < attempts.length; i++) {
+      const constraints = attempts[i];
+      try {
+        s = await navigator.mediaDevices.getUserMedia(constraints);
+        diagnostic({ stage: 'meter-success', attempt: i + 1, trackSettings: s.getAudioTracks().map(t => t.getSettings()) });
+        break;
+      } catch (e) {
         lastError = e;
+        diagnostic({ stage: 'meter-failure', attempt: i + 1, errorName: e.name, errorMessage: e.message });
         if (['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(e.name)) throw e;
       }
     }
-    if (!s) throw lastError || new Error('Не удалось открыть ни одно аудиоустройство');
+    if (!s) { diagnostic({ stage: 'meter-exhausted', errorName: lastError && lastError.name, errorMessage: lastError && lastError.message }); throw lastError || new Error('Не удалось открыть ни одно аудиоустройство'); }
     try {
       c = new AudioContext();
       await c.resume();

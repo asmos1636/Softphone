@@ -68,8 +68,11 @@ const PhoneAudio = (() => {
   const BACK = [[[425], 1, 4]];
   let rctx, rtimer, rstop, customAudio=null;
   async function loop(seq, dev, vol) {
-    stopRing(); rctx = new AudioContext(); if (dev && rctx.setSinkId) await rctx.setSinkId(dev).catch(() => {}); await rctx.resume().catch(() => {});
-    const c = rctx, cyc = seq.reduce((a, x) => a + x[1] + x[2], 0), v = Math.max(0, Math.min(1, vol / 100)) * 0.22;
+    stopRing(); rctx = new AudioContext(); const c = rctx;
+    const resumed = c.resume().catch(() => {});
+    if (dev && c.setSinkId) await c.setSinkId(dev).catch(() => {});
+    await resumed;
+    const cyc = seq.reduce((a, x) => a + x[1] + x[2], 0), v = Math.max(0, Math.min(1, vol / 100)) * 0.22;
     const run = () => { let t = c.currentTime + .02;
       for (const [fr, on, off, decay] of seq) {
         for (const f of fr) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination);
@@ -86,10 +89,11 @@ const PhoneAudio = (() => {
     if (!url) return ring(0, dev, vol);
     const a = new Audio(url); customAudio = a; a.loop = true; a.preload = 'auto';
     a.volume = Math.max(0, Math.min(1, vol / 100));
+    a.onerror = () => { if (customAudio === a) stopRing(); };
+    const playback = a.play();
     if (dev && a.setSinkId) await a.setSinkId(dev).catch(() => {});
     if (customAudio !== a) return;
-    a.onerror = () => { if (customAudio === a) stopRing(); };
-    try { await a.play(); } catch (e) { if (customAudio === a) stopRing(); }
+    try { await playback; } catch (e) { if (customAudio === a) stopRing(); }
   }
   const previewFile = (url, dev, vol) => { ringFile(url, dev, vol); rstop = setTimeout(stopRing, 4000); };
   const ringback = dev => loop(BACK, dev, 60);
@@ -106,8 +110,12 @@ const PhoneAudio = (() => {
   // ---- устройства и уровень микрофона ----
   async function devices() {
     try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop()); } catch (e) {}
-    const d = await navigator.mediaDevices.enumerateDevices();
-    return { mic: d.filter(x => x.kind === 'audioinput'), out: d.filter(x => x.kind === 'audiooutput') };
+    try {
+      const d = await navigator.mediaDevices.enumerateDevices();
+      return { mic: d.filter(x => x.kind === 'audioinput'), out: d.filter(x => x.kind === 'audiooutput') };
+    } catch (e) {
+      return { mic: [], out: [] };
+    }
   }
   async function meter(devId, cb) {
     let s, c, tm; try { s = await navigator.mediaDevices.getUserMedia({ audio: devId ? { deviceId: { exact: devId } } : true }); } catch (e) { return () => {}; }

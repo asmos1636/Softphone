@@ -191,7 +191,7 @@ mic:P('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 
 const tabs=[['dial','Набор'],['log','Журнал'],['con','Контакты'],['set','Настройки']];
 $('#tabs').innerHTML=tabs.map(([k,n],i)=>`<button class="tab${i?'':' on'}" data-k="${k}">${ic[k]}${n}${k==='log'?'<span class="tab-badge" id="missed-badge" hidden></span>':''}</button>`).join('');
 $('#tabs').onclick=e=>{const b=e.target.closest('.tab');if(!b)return;$('.tab').forEach(x=>x.classList.toggle('on',x===b));$('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.k))};
-phone.onTrayNavigate(section=>{const key=section==='settings'?'set':section==='log'?'log':null;if(!key)return;const tab=$('#tabs .tab[data-k="'+key+'"]');if(tab)tab.click();});
+phone.onTrayNavigate(section=>{const key=section==='settings'||section==='set'?'set':section==='log'?'log':null;if(!key)return;const tab=$('#tabs .tab[data-k="'+key+'"]');if(tab)tab.click();});
 const L={1:'',2:'АБВГ',3:'ДЕЖЗ',4:'ИЙКЛ',5:'МНОП',6:'РСТУ',7:'ФХЦЧ',8:'ШЩЪЫ',9:'ЬЭЮЯ',0:'+','*':'','#':''};
 $('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<button class="k" data-d="${d}">${d}<small>${L[d]}</small></button>`).join('');
 const people=[['Иван Петров','101'],['Мария Соколова','102'],['Бухгалтерия','210'],['Приёмная','100'],['Сергей Орлов','158'],['Анна Бальжиева','231']];

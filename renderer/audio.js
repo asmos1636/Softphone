@@ -155,14 +155,21 @@ const PhoneAudio = (() => {
   }
   async function meter(devId, cb) {
     let s, c, tm;
-    const constraints = devId ? { audio: { deviceId: { exact: devId } } } : { audio: true };
-    try { s = await navigator.mediaDevices.getUserMedia(constraints); }
-    catch (firstError) {
-      // Если сохранённый ID устройства устарел, пробуем системный микрофон.
-      if (!devId || ['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(firstError.name)) throw firstError;
-      try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-      catch (fallbackError) { throw fallbackError; }
+    // Пробуем выбранное устройство, затем системное с минимальными
+    // ограничениями драйвера, затем стандартный запрос Chromium.
+    const attempts = [];
+    if (devId) attempts.push({ audio: { deviceId: { exact: devId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    attempts.push({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    attempts.push({ audio: true });
+    let lastError;
+    for (const constraints of attempts) {
+      try { s = await navigator.mediaDevices.getUserMedia(constraints); break; }
+      catch (e) {
+        lastError = e;
+        if (['NotAllowedError', 'PermissionDeniedError', 'SecurityError'].includes(e.name)) throw e;
+      }
     }
+    if (!s) throw lastError || new Error('Не удалось открыть ни одно аудиоустройство');
     try {
       c = new AudioContext();
       await c.resume();

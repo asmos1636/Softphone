@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session, Notification } = require('electron');
 const path = require('path');
 const engine = require('./engine');
 const settings = require('./settings');
@@ -42,7 +42,7 @@ function init() {
   engine.on('registered', () => sendReg({ ok: true }));
   engine.on('unregistered', reason => sendReg({ ok: false, reason }));
   engine.on('incoming', call => {
-    if (st.dnd) { engine.decline(); st.missed++; updateTray(); return; }
+    if (st.dnd) { engine.decline(true); return; }
     autoShown = !win.isVisible();
     win.setAlwaysOnTop(true, 'screen-saver');
     win.showInactive();                       // выезжает из трея, не забирая фокус
@@ -51,7 +51,13 @@ function init() {
   engine.on('ringing', d => send('call:state', { s: 'ringing', ...d }));
   engine.on('answered', d => send('call:state', { s: 'answered', ...d }));
   engine.on('ended', d => {
-    if (d.missed) { st.missed++; updateTray(); }
+    if (d.missed) {
+      st.missed++; updateTray();
+      if ((autoShown || !win.isVisible() || win.isMinimized()) && Notification.isSupported()) {
+        const n = new Notification({ title: 'Пропущенный вызов', body: d.number ? 'Номер: ' + d.number : 'Входящий вызов' });
+        n.on('click', showWin); n.show();
+      }
+    }
     send('call:state', { s: 'ended', ...d });
     hideIfAuto();                              // после звонка окно, выезжавшее из трея, уходит обратно
   });

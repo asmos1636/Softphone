@@ -51,6 +51,7 @@ const PhoneAudio = (() => {
     src.connect(proc); proc.connect(ctx.destination);
   }
   function push(u8, p) { if (!ctx) return; queue.push(dec(u8, p)); while (queue.length > 12) queue.shift(); }
+  async function setOutput(deviceId) { if (ctx && ctx.setSinkId) await ctx.setSinkId(deviceId || '').catch(() => {}); }
   function stop() {
     try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
     try { proc && (proc.onaudioprocess = null, proc.disconnect()); } catch (e) {}
@@ -133,6 +134,6 @@ const PhoneAudio = (() => {
     tm = setInterval(() => { an.getFloatTimeDomainData(buf); let sum = 0; for (const x of buf) sum += x * x; cb(Math.min(1, Math.sqrt(sum / buf.length) * 4)); }, 80);
     return () => { clearInterval(tm); s.getTracks().forEach(t => t.stop()); c.close(); };
   }
-  return { ...codec, start, push, stop, setMute: m => { muted = m; }, ring, ringFile, previewFile, ringback, stopRing, preview, beep, endTone, devices, meter, tones: RT.map(x => x.n) };
+  return { ...codec, start, push, stop, setOutput, setMute: m => { muted = m; }, ring, ringFile, previewFile, ringback, stopRing, preview, beep, endTone, devices, meter, tones: RT.map(x => x.n) };
 })();
 if (typeof module !== 'undefined') module.exports = PhoneAudio;

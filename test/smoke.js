@@ -23,11 +23,11 @@ srv.on('message', (m, ri) => {
     step.ref = (step.ref || 0) + 1;
     if (!authOk(r)) return snd(resp(r, 401, 'Unauthorized', [`WWW-Authenticate: Digest realm="${REALM}", nonce="${NONCE}", qop="auth"`]), to);
     snd(resp(r, 202, 'Accepted'), to);
-    const body = 'SIP/2.0 200 OK\\r\\n';
+    const body = 'SIP/2.0 200 OK\r\n';
     const notify = ['NOTIFY sip:270@127.0.0.1 SIP/2.0', 'Via: SIP/2.0/UDP 127.0.0.1:5090;branch=z9hG4bKnotify1',
       'From: ' + r.h.to[0], 'To: ' + r.h.from[0], 'Call-ID: ' + r.h['call-id'][0], 'CSeq: 1 NOTIFY',
-      'Event: refer;id=' + r.h.cseq[0].split(/\\s+/)[0], 'Subscription-State: terminated;reason=noresource',
-      'Content-Type: message/sipfrag;version=2.0', `Content-Length: ${body.length}`, '', body].join('\\r\\n');
+      'Event: refer;id=' + r.h.cseq[0].split(/\s+/)[0], 'Subscription-State: terminated;reason=noresource',
+      'Content-Type: message/sipfrag;version=2.0', `Content-Length: ${body.length}`, '', body].join('\r\n');
     return setTimeout(() => snd(notify, to), 50);
   }
   if (r.method === 'INVITE') {   // исходящий от клиента

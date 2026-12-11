@@ -33,10 +33,20 @@ const PhoneAudio = (() => {
   async function start(o) {
     stop(); pt = o.pt || 8; onPacket = o.onPacket; queue = []; cur = null; playing = false;
     ctx = new AudioContext({ sampleRate: 8000, latencyHint: 'interactive' });
+    // Звонок начинается из SIP-события, а не напрямую из клика; Chromium
+    // может оставить AudioContext suspended из-за autoplay policy.
+    const resumed = ctx.resume().catch(() => {});
     if (o.out && ctx.setSinkId) await ctx.setSinkId(o.out).catch(() => {});
+    await resumed;
+    if (ctx.state !== 'running') throw new Error('AudioContext не запущен: ' + ctx.state);
     const audio = { echoCancellation: o.echo !== false, noiseSuppression: o.noise !== false, autoGainControl: !!o.agc, channelCount: 1 };
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...(o.mic ? { deviceId: { exact: o.mic } } : {}) } }); }
-    catch (e) { stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { ...audio, ...(o.mic ? { deviceId: { exact: o.mic } } : {}) } });
+    } catch (e) {
+      // Если сохранённое устройство исчезло, пробуем системный микрофон.
+      if (!o.mic || e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError' || e.name === 'SecurityError') throw e;
+      stream = await navigator.mediaDevices.getUserMedia({ audio });
+    }
     const src = ctx.createMediaStreamSource(stream); proc = ctx.createScriptProcessor(512, 1, 1);
     let cap = [];
     proc.onaudioprocess = e => {

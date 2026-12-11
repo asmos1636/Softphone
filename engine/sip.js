@@ -142,7 +142,7 @@ class Sip extends EventEmitter {
     if (meth === 'REFER' && c.transfer) {
       if (r.status < 200) return;
       clearTimeout(c.transfer.to);
-      if (r.status >= 200 && r.status < 300) { c.transfer.accepted = true; this.emit('transfer', { status: 'accepted' }); }
+      if (r.status >= 200 && r.status < 300) { c.transfer.accepted = true; c.transfer.to = setTimeout(() => { if (c.transfer) { c.transfer = null; this.emit('transfer', { status: 'failed', reason: 'АТС не подтвердила завершение перевода' }); } }, 60000); this.emit('transfer', { status: 'accepted' }); }
       else { c.transfer = null; this.emit('transfer', { status: 'failed', reason: `${r.status} ${r.reason}` }); }
       return;
     }
@@ -190,9 +190,9 @@ class Sip extends EventEmitter {
         return;
       case 'NOTIFY': {
         this.reply(r, 200, 'OK');
-        if (mine && c.transfer && /(^|\\s)refer(\\s|;|$)/i.test((r.h.event || [''])[0])) {
+        if (mine && c.transfer && /(^|\s)refer(\s|;|$)/i.test((r.h.event || [''])[0])) {
           const m = /SIP\/2\.0\s+(\d{3})\s*(.*)/i.exec(r.body || ''), code = m ? +m[1] : 0;
-          if (code >= 200) { const ok = code < 300; c.transfer = null; this.emit('transfer', { status: ok ? 'completed' : 'failed', reason: m[2] || `SIP ${code}` }); }
+          if (code >= 200) { const ok = code < 300; clearTimeout(c.transfer.to); c.transfer = null; this.emit('transfer', { status: ok ? 'completed' : 'failed', reason: m[2] || `SIP ${code}` }); }
           else this.emit('transfer', { status: 'progress', reason: m ? m[2] : 'Выполняется перевод' });
         }
         return;
@@ -308,7 +308,7 @@ class Sip extends EventEmitter {
   }
   endCall(reason, missed = false) {
     const c = this.call; if (!c) return;
-    clearTimeout(c.to); this.call = null; this.ghost = c.dir === 'out' && !c.answered ? c : null;
+    clearTimeout(c.to); if (c.reinvite) clearTimeout(c.reinvite.to); if (c.transfer) clearTimeout(c.transfer.to); this.call = null; this.ghost = c.dir === 'out' && !c.answered ? c : null;
     this.emit('ended', { reason, missed, dir: c.dir, number: c.number, answered: !!c.answered });
   }
 

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline';">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>О программе — Softphone</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:"Segoe UI Variable","Segoe UI",Arial,sans-serif;color:#f5f2e9;background:#10121a}
+body{background:radial-gradient(ellipse at 50% 5%,rgba(191,147,53,.17),transparent 48%),linear-gradient(145deg,#191b24,#090b10)}
+.window{height:100%;display:flex;flex-direction:column;border:1px solid rgba(220,190,115,.45);border-radius:16px;overflow:hidden;box-shadow:inset 0 1px rgba(255,255,255,.07)}
+.top{height:42px;display:flex;align-items:center;padding:0 15px;border-bottom:1px solid rgba(255,255,255,.08);font-size:12px;letter-spacing:.3px;color:#c9c4b8;-webkit-app-region:drag}
+.close{margin-left:auto;width:28px;height:26px;border:0;border-radius:6px;color:#c9c4b8;background:transparent;font-size:19px;cursor:pointer;-webkit-app-region:no-drag}
+.close:hover{background:rgba(255,255,255,.1);color:white}
+main{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 28px 20px}
+.logo{width:112px;height:112px;border-radius:27px;display:grid;place-items:center;background:linear-gradient(145deg,#20222b,#030407);border:1px solid rgba(229,192,105,.78);box-shadow:0 0 0 1px rgba(255,255,255,.07) inset,0 12px 35px rgba(0,0,0,.4),0 0 28px rgba(224,175,70,.16);position:relative}
+.logo:before{content:"";position:absolute;inset:2px;border-radius:24px;border:1px solid rgba(255,255,255,.12)}
+.logo svg{width:68px;height:68px;fill:url(#gold);filter:drop-shadow(0 3px 8px rgba(235,174,48,.3))}
+h1{font-size:25px;letter-spacing:.5px;margin:18px 0 4px;font-weight:650}
+.tag{font-size:13px;color:#b9b5aa}
+.rule{width:100%;height:1px;background:linear-gradient(90deg,transparent,rgba(218,180,94,.55),transparent);margin:24px 0 17px}
+.description{font-size:13px;line-height:1.55;color:#d0cbbf}
+footer{margin-top:auto;padding-top:20px;font-size:11.5px;line-height:1.7;color:#a8a397}
+.author{color:#e7d4a3;font-weight:600}
+</style>
+</head>
+<body>
+<div class="window">
+ <div class="top">ИНФОРМАЦИЯ О ПРОГРАММЕ <button class="close" id="close" aria-label="Закрыть">×</button></div>
+ <main>
+  <div class="logo">
+   <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0a5"/><stop offset=".48" stop-color="#f3c64f"/><stop offset="1" stop-color="#c98519"/></linearGradient></defs><path d="M17.2 7.8c1.8-1.8 4.7-2.1 6.8-.7l7 4.7c2.2 1.5 2.9 4.4 1.7 6.8l-3.1 6.4c3.1 6.1 8.1 11.1 14.2 14.2l6.4-3.1c2.4-1.2 5.3-.5 6.8 1.7l4.7 7c1.4 2.1 1.1 5-.7 6.8l-4.1 4.1c-2.7 2.7-6.8 3.7-10.4 2.3C27.2 50.7 13.3 36.8 6 17.5 4.6 13.9 5.6 9.8 8.3 7.1z"/></svg>
+  </div>
+  <h1>Softphone</h1>
+  <div class="tag">SIP-телефон для АТС Eltex</div>
+  <div class="rule"></div>
+  <div class="description">Программа для голосовой связи<br>и управления телефонными вызовами.</div>
+  <footer><div class="author">Автор: Kirill Povesma</div><div>© 2026. Все права защищены.</div></footer>
+ </main>
+</div>
+<script>document.getElementById('close').addEventListener('click',()=>window.close());document.addEventListener('keydown',e=>{if(e.key==='Escape')window.close()});</script>
+</body></html>

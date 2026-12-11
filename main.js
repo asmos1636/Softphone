@@ -3,6 +3,7 @@ const { pathToFileURL } = require('url');
 const path = require('path');
 const engine = require('./engine');
 const settings = require('./settings');
+const { autoUpdater } = require('electron-updater');
 let cfg, lastReg = { ok: false, reason: 'Подключение…' };
 const MASK = '••••••••';
 
@@ -40,6 +41,19 @@ function init() {
   updateTray();
 
   const send = (ch, d) => { if (win && !win.isDestroyed()) win.webContents.send(ch, d); };
+  let updateState = { status: app.isPackaged ? 'idle' : 'dev' };
+  const setUpdateState = d => { updateState = d; send('updates:status', d); };
+  if (app.isPackaged) {
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.on('checking-for-update', () => setUpdateState({ status: 'checking' }));
+    autoUpdater.on('update-available', info => setUpdateState({ status: 'available', version: info.version }));
+    autoUpdater.on('update-not-available', info => setUpdateState({ status: 'current', version: info.version }));
+    autoUpdater.on('download-progress', p => setUpdateState({ status: 'downloading', percent: Math.round(p.percent) }));
+    autoUpdater.on('update-downloaded', info => setUpdateState({ status: 'downloaded', version: info.version }));
+    autoUpdater.on('error', e => setUpdateState({ status: 'error', message: e.message }));
+    setTimeout(() => autoUpdater.checkForUpdates().catch(e => setUpdateState({ status: 'error', message: e.message })), 8000);
+  }
   const sendReg = d => { lastReg = d; st.reg = d.ok; updateTray(); send('reg', d); };
   engine.on('registered', () => sendReg({ ok: true }));
   engine.on('unregistered', reason => sendReg({ ok: false, reason }));
@@ -123,6 +137,13 @@ ipcMain.handle('ringtone:choose', async () => {
   return { url: pathToFileURL(filePath).href, name: path.basename(filePath) };
 });
 ipcMain.handle('settings:get', () => ({ ...cfg, reg: lastReg, account: { ...cfg.account, password: cfg.account.password ? MASK : '' } }));
+ipcMain.handle('updates:status', () => updateState || { status: app.isPackaged ? 'idle' : 'dev' });
+ipcMain.handle('updates:check', async () => {
+  if (!app.isPackaged) return { status: 'dev' };
+  try { await autoUpdater.checkForUpdates(); return { status: 'checking' }; }
+  catch (e) { const state = { status: 'error', message: e.message }; updateState = state; return state; }
+});
+ipcMain.on('updates:install', () => { if (app.isPackaged && updateState && updateState.status === 'downloaded') autoUpdater.quitAndInstall(); });
 ipcMain.handle('settings:set', (_, p) => {
   let restart = false;
   if (p.account) {

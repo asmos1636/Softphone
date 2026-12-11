@@ -307,7 +307,7 @@ $('#log').addEventListener('click',e=>{
 $('#tabs').addEventListener('click',e=>{if(e.target.closest('.tab')?.dataset.k==='log')markMissedViewed()});
 renderLog();drawCon('');
 // ---- звонки ----
-const startAudio=async pt=>{if(audioOn)return;audioOn=true;if(stopMeter){stopMeter();stopMeter=null}
+const startAudio=async pt=>{if(audioOn)return;audioOn=true;const previousMeter=stopMeter;stopMeter=null;if(previousMeter){try{await previousMeter()}catch(e){}}
  try{
   const result=await PhoneAudio.start({pt,mic:A().mic,out:A().out,noise:A().noise,echo:A().echo,agc:A().agc,onPacket:u=>phone.rtpSend(u)});
   if(result&&!result.micAvailable){
@@ -386,8 +386,9 @@ if(customRow)customRow.addEventListener('click',e=>{
 paintRingtone();
 const vol=$('#s-snd input[type=range]');vol.value=A().ringVol;vol.onchange=()=>{A().ringVol=+vol.value;saveAud()};
 const pb=$$('#s-snd .f .pb');pb[0].onclick=()=>PhoneAudio.beep(A().out);pb[1].onclick=()=>PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
-async function restartMeter(){const tk=++mt;if(stopMeter){stopMeter();stopMeter=null}
- const status=$('#mic-status'),bars=$$('#meter i');bars.forEach(b=>b.style.height='4px');
+async function restartMeter(){const tk=++mt;const previous=stopMeter;stopMeter=null;if(previous){try{await previous()}catch(e){}}
+ if(tk!==mt)return;
+ const status=$('#mic-status'),bars=$('#meter i');bars.forEach(b=>b.style.height='4px');
  if(audioOn||!$('#v-set').classList.contains('on')||!$('#s-snd').classList.contains('on'))return;
  if(status)status.textContent='Проверка микрофона…';
  try{
@@ -395,7 +396,7 @@ async function restartMeter(){const tk=++mt;if(stopMeter){stopMeter();stopMeter=
    bars.forEach((b,i)=>b.style.height=(i<l*14?4+(i/14)*14:4)+'px');
    if(status)status.textContent=l>.015?'Микрофон работает':'Говорите в микрофон';
   });
-  if(tk!==mt){s();return}stopMeter=s;
+  if(tk!==mt){await s();return}stopMeter=s;
  }catch(e){
   if(tk!==mt)return;
   const messages={NotAllowedError:'Нет разрешения Windows на микрофон',PermissionDeniedError:'Доступ к микрофону запрещён',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другой программой',OverconstrainedError:'Выбранное устройство недоступно',SecurityError:'Windows заблокировала доступ к микрофону'};

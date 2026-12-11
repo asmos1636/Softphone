@@ -66,7 +66,7 @@ const PhoneAudio = (() => {
     { n: 'Колокольчик', s: [[[880, 1760], 1, .3, 1], [[1175, 2350], 1.2, 1.8, 1]] },
   ];
   const BACK = [[[425], 1, 4]];
-  let rctx, rtimer, rstop;
+  let rctx, rtimer, rstop, customAudio=null;
   async function loop(seq, dev, vol) {
     stopRing(); rctx = new AudioContext(); if (dev && rctx.setSinkId) await rctx.setSinkId(dev).catch(() => {}); await rctx.resume().catch(() => {});
     const c = rctx, cyc = seq.reduce((a, x) => a + x[1] + x[2], 0), v = Math.max(0, Math.min(1, vol / 100)) * 0.22;
@@ -79,8 +79,18 @@ const PhoneAudio = (() => {
         t += on + off; } };
     run(); rtimer = setInterval(run, cyc * 1000);
   }
-  function stopRing() { clearInterval(rtimer); clearTimeout(rstop); try { rctx && rctx.close(); } catch (e) {} rctx = null; }
+  function stopRing() { clearInterval(rtimer); clearTimeout(rstop); try { rctx && rctx.close(); } catch (e) {} rctx = null; if(customAudio){customAudio.pause();customAudio.currentTime=0;customAudio=null;} }
   const ring = (i, dev, vol) => loop(RT[i] ? RT[i].s : RT[0].s, dev, vol);
+  async function ringFile(url, dev, vol) {
+    stopRing();
+    if (!url) return ring(0, dev, vol);
+    const a = new Audio(url); customAudio = a; a.loop = true; a.preload = 'auto';
+    a.volume = Math.max(0, Math.min(1, vol / 100));
+    if (dev && a.setSinkId) await a.setSinkId(dev).catch(() => {});
+    a.onerror = () => { if (customAudio === a) stopRing(); };
+    try { await a.play(); } catch (e) { if (customAudio === a) stopRing(); }
+  }
+  const previewFile = (url, dev, vol) => { ringFile(url, dev, vol); rstop = setTimeout(stopRing, 4000); };
   const ringback = dev => loop(BACK, dev, 60);
   const preview = (i, dev, vol) => { ring(i, dev, vol); rstop = setTimeout(stopRing, 3500); };
   const beep = dev => { loop([[[660], .25, .1], [[880], .35, 0]], dev, 70); rstop = setTimeout(stopRing, 900); };
@@ -105,6 +115,6 @@ const PhoneAudio = (() => {
     tm = setInterval(() => { an.getFloatTimeDomainData(buf); let sum = 0; for (const x of buf) sum += x * x; cb(Math.min(1, Math.sqrt(sum / buf.length) * 4)); }, 80);
     return () => { clearInterval(tm); s.getTracks().forEach(t => t.stop()); c.close(); };
   }
-  return { ...codec, start, push, stop, setMute: m => { muted = m; }, ring, ringback, stopRing, preview, beep, endTone, devices, meter, tones: RT.map(x => x.n) };
+  return { ...codec, start, push, stop, setMute: m => { muted = m; }, ring, ringFile, previewFile, ringback, stopRing, preview, beep, endTone, devices, meter, tones: RT.map(x => x.n) };
 })();
 if (typeof module !== 'undefined') module.exports = PhoneAudio;

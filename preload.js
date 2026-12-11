@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('phone', {
   rtpSend: u8 => ipcRenderer.send('rtp:send', u8),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: p => ipcRenderer.invoke('settings:set', p),
+  chooseRingtone: () => ipcRenderer.invoke('ringtone:choose'),
   onRtp: cb => on('rtp', cb),
   onCallState: cb => on('call:state', cb),
   onReg: cb => on('reg', cb),

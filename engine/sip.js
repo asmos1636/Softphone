@@ -151,6 +151,18 @@ class Sip extends EventEmitter {
       else { c.transfer = null; this.emit('transfer', { status: 'failed', reason: `${r.status} ${r.reason}` }); }
       return;
     }
+    if (meth === 'INFO' && c.dtmf) {
+      if (r.status < 200) return;
+      const tx = c.dtmf; clearTimeout(tx.to);
+      if ((r.status === 401 || r.status === 407) && !tx.authTried) {
+        const prx = r.status === 407, ch = parseAuth((r.h[prx ? 'proxy-authenticate' : 'www-authenticate'] || [''])[0]);
+        const auth = `${prx ? 'Proxy-Authorization' : 'Authorization'}: ${digest('INFO', c.remoteTarget, ch, this.cfg.login, this.cfg.password)}`;
+        return this.sendDtmf(tx.digit, auth, true);
+      }
+      c.dtmf = null;
+      this.emit('dtmf', { status: r.status >= 200 && r.status < 300 ? 'sent' : 'failed', digit: tx.digit, reason: r.status >= 200 && r.status < 300 ? '' : `${r.status} ${r.reason}` });
+      return;
+    }
     if (meth === 'INVITE' && c.reinvite) return this.onReinviteResp(r, c);
     if (meth === 'INVITE' && c.dir === 'out') this.onInviteResp(r, c);
   }
@@ -202,7 +214,13 @@ class Sip extends EventEmitter {
         }
         return;
       }
-      case 'OPTIONS': case 'INFO': return this.reply(r, 200, 'OK');
+      case 'INFO':
+        if (/application\/dtmf-relay/i.test((r.h['content-type'] || [''])[0])) {
+          const digit = /(?:^|\\r?\\n)Signal\\s*=\\s*([0-9A-D*#])/i.exec(r.body || '');
+          if (digit) this.emit('dtmf-received', { digit: digit[1].toUpperCase() });
+        }
+        return this.reply(r, 200, 'OK');
+      case 'OPTIONS': return this.reply(r, 200, 'OK');
       default: this.reply(r, 405, 'Method Not Allowed');
     }
   }
@@ -296,6 +314,20 @@ class Sip extends EventEmitter {
       const answer = parseSdp(r.body); if (answer) { c.remoteRtp = answer; c.pt = answer.pt; }
       c.held = tx.direction === 'inactive'; this.emit('hold', { held: c.held });
     } else this.emit('hold-error', { reason: `${r.status} ${r.reason}` });
+  }
+  sendDtmf(digit, authHdr, authTried = false) {
+    const c = this.call, d = String(digit || '').toUpperCase();
+    if (!c || !c.answered || c.held || c.dtmf || !/^[0-9A-D*#]$/.test(d)) return false;
+    const tx = c.dtmf = { cseq: ++c.cseq, digit: d, authTried };
+    const h = ['Via: ' + this.via(), 'Max-Forwards: 70', `From: <${c.localUri}>;tag=${c.localTag}`,
+      `To: <${c.remoteUri}>;tag=${c.remoteTag}`, 'Call-ID: ' + c.id, `CSeq: ${tx.cseq} INFO`,
+      this.contact(), 'Content-Type: application/dtmf-relay', 'User-Agent: Softphone/0.1'];
+    c.routes.forEach(v => h.push('Route: ' + v)); if (authHdr) h.push(authHdr);
+    this.send(`INFO ${c.remoteTarget} SIP/2.0`, h, `Signal=${d}\\r\\nDuration=160\\r\\n`);
+    tx.to = setTimeout(() => {
+      if (c.dtmf === tx) { c.dtmf = null; this.emit('dtmf', { status: 'failed', digit: d, reason: 'Нет ответа на DTMF от АТС' }); }
+    }, 5000);
+    return true;
   }
   transfer(number) {
     const c = this.call; const n = String(number || '').trim();

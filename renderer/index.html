@@ -337,7 +337,7 @@ document.documentElement.classList.add('app');
 const w=$$('.wb');w[0].onclick=()=>phone.minimize();w[1].onclick=()=>phone.hide();
 const S=await phone.getSettings(),A=()=>S.audio;
 // ---- настройки: учётная запись ----
-const ai=$('#s-acc>.card input'),adv=$('#s-acc details input'),ts=$('#s-acc details select');
+const ai=$$('#s-acc>.card input'),adv=$$('#s-acc details input'),ts=$('#s-acc details select');
 [ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server||'',S.account.domain||'',S.account.user||'',S.account.password||''];adv[0].value=S.account.expires||300;adv[1].value=S.account.keepalive||15;
 ts.options[1].disabled=ts.options[2].disabled=true;
 const accountSaveStatus=$('#account-save-status'),accountSaveButton=$('#save-account');

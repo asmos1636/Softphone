@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const on = (ch, cb) => ipcRenderer.on(ch, (_, d) => cb(d));
-ipcRenderer.send('audio:diagnostic', { event: 'preload-start', file: __filename });
+// Sandboxed preload scripts do not expose Node.js globals such as __filename.
+ipcRenderer.send('audio:diagnostic', { event: 'preload-start', file: 'preload.js' });
 contextBridge.exposeInMainWorld('phone', {
   minimize: () => ipcRenderer.send('win:minimize'),
   audioDiagnostic: data => ipcRenderer.send('audio:diagnostic', data),

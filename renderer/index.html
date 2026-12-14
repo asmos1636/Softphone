@@ -651,7 +651,36 @@ async function restartMeter(){const tk=++mt;const previous=stopMeter;stopMeter=n
  }
 }
 $('#tabs').addEventListener('click',restartMeter);$('#seg').addEventListener('click',restartMeter);
-})()}
+})().catch(error=>{
+ console.error('[Softphone] settings initialization failed:',error);
+ try{toast('Ошибка загрузки настроек: '+(error&&error.message||error||'неизвестная ошибка'))}catch(_){}
+ // Keep the essential audio controls usable even if another settings section fails.
+ document.addEventListener('click',async e=>{
+  const target=e.target&&e.target.closest?e.target.closest('#s-snd .f .pb, #rts .rt'):null;
+  if(!target)return;
+  const audio=window.PhoneAudio;
+  if(!audio)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  try{
+   if(target.closest('#rts')){
+    const row=target.closest('.rt'),rows=Array.from(document.querySelectorAll('#rts .rt')),index=rows.indexOf(row);
+    if(index===4||row.dataset.custom){
+     if(e.target.closest('.pb')&&window.__customRingtoneUrl){audio.previewFile(window.__customRingtoneUrl,'',70);return;}
+     const picked=await phone.chooseRingtone();
+     if(!picked||!picked.url)return;
+     window.__customRingtoneUrl=picked.url;
+     audio.previewFile(picked.url,'',70);
+     const label=row.querySelector('span');if(label)label.textContent=picked.name||'Свой рингтон';
+    }else if(e.target.closest('.pb'))audio.preview(index,'',70);
+    else{audio.preview(index,'',70)}
+    return;
+   }
+   const buttons=Array.from(document.querySelectorAll('#s-snd .f .pb')),index=buttons.indexOf(target);
+   if(index===0)audio.beep('');
+   else if(index===1)audio.preview(0,'',70);
+  }catch(err){console.error('[Softphone] audio settings fallback failed:',err);try{toast('Не удалось выполнить действие: '+(err.message||err))}catch(_){}}
+ },true);
+}); 
 </script>
 </body>
 </html>

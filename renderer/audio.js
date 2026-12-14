@@ -115,8 +115,11 @@ const PhoneAudio = (() => {
   async function loop(seq, dev, vol) {
     stopRing(); rctx = new AudioContext(); const c = rctx;
     try {
+      // Запускаем resume синхронно в пользовательском click-handler до
+      // асинхронного setSinkId: иначе Chromium теряет user activation.
+      const resumePromise = c.resume();
       await selectOutput(c, dev);
-      await c.resume();
+      await resumePromise;
       if (c.state !== 'running') throw new Error('Аудиоконтекст не запущен: ' + c.state);
       const cyc = seq.reduce((a, x) => a + x[1] + x[2], 0), v = Math.max(0, Math.min(1, vol / 100)) * 0.22;
       const run = () => { let t = c.currentTime + .02;
@@ -142,12 +145,14 @@ const PhoneAudio = (() => {
     a.volume = Math.max(0, Math.min(1, vol / 100));
     a.onerror = () => { if (customAudio === a) { audioError(new Error('Не удалось загрузить аудиофайл рингтона')); stopRing(); } };
     try {
+      // Вызываем play() сразу из пользовательского действия, до ожидания setSinkId.
+      const playPromise = a.play();
       await selectOutput(a, dev);
       if (customAudio !== a) return;
-      await a.play();
+      await playPromise;
     } catch (e) { if (customAudio === a) { audioError(e); stopRing(); } }
   }
-  const previewFile = (url, dev, vol) => { ringFile(url, dev, vol); rstop = setTimeout(stopRing, 4000); };
+  const previewFile = async (url, dev, vol) => { await ringFile(url, dev, vol); rstop = setTimeout(stopRing, 4000); };
   const ringback = dev => loop(BACK, dev, 60);
   const preview = (i, dev, vol) => { ring(i, dev, vol); rstop = setTimeout(stopRing, 3500); };
   const beep = dev => { loop([[[660], .25, .1], [[880], .35, 0]], dev, 70); rstop = setTimeout(stopRing, 900); };

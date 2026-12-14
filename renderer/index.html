@@ -658,7 +658,7 @@ $('#tabs').addEventListener('click',restartMeter);$('#seg').addEventListener('cl
  document.addEventListener('click',async e=>{
   const target=e.target&&e.target.closest?e.target.closest('#s-snd .f .pb, #rts .rt'):null;
   if(!target)return;
-  const audio=window.PhoneAudio;
+  const audio=typeof PhoneAudio!=='undefined'?PhoneAudio:null;
   if(!audio)return;
   e.preventDefault();e.stopImmediatePropagation();
   try{

@@ -98,20 +98,40 @@ const PhoneAudio = (() => {
   ];
   const BACK = [[[425], 1, 4]];
   let rctx, rtimer, rstop, customAudio=null;
+  function audioError(error) {
+    const message = error && error.message ? error.message : String(error || 'Неизвестная ошибка');
+    try { window.dispatchEvent(new CustomEvent('phone-audio-error', { detail: message })); } catch (e) {}
+    try { window.phone && window.phone.audioDiagnostic && window.phone.audioDiagnostic({ stage: 'playback-error', message, errorName: error && error.name }); } catch (e) {}
+  }
+  async function selectOutput(target, dev) {
+    if (!dev || !target.setSinkId) return;
+    try { await target.setSinkId(dev); }
+    catch (e) {
+      // Сохранённое устройство могло исчезнуть: повторяем на системном выходе.
+      try { await target.setSinkId(''); }
+      catch (fallbackError) { throw new Error('Не удалось выбрать аудиовыход: ' + (fallbackError.message || e.message)); }
+    }
+  }
   async function loop(seq, dev, vol) {
     stopRing(); rctx = new AudioContext(); const c = rctx;
-    const resumed = c.resume().catch(() => {});
-    if (dev && c.setSinkId) await c.setSinkId(dev).catch(() => {});
-    await resumed;
-    const cyc = seq.reduce((a, x) => a + x[1] + x[2], 0), v = Math.max(0, Math.min(1, vol / 100)) * 0.22;
-    const run = () => { let t = c.currentTime + .02;
-      for (const [fr, on, off, decay] of seq) {
-        for (const f of fr) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination);
-          g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .02);
-          if (decay) g.gain.exponentialRampToValueAtTime(0.001, t + on); else { g.gain.setValueAtTime(v, t + on - .03); g.gain.linearRampToValueAtTime(0, t + on); }
-          o.start(t); o.stop(t + on + .05); }
-        t += on + off; } };
-    run(); rtimer = setInterval(run, cyc * 1000);
+    try {
+      await selectOutput(c, dev);
+      await c.resume();
+      if (c.state !== 'running') throw new Error('Аудиоконтекст не запущен: ' + c.state);
+      const cyc = seq.reduce((a, x) => a + x[1] + x[2], 0), v = Math.max(0, Math.min(1, vol / 100)) * 0.22;
+      const run = () => { let t = c.currentTime + .02;
+        for (const [fr, on, off, decay] of seq) {
+          for (const f of fr) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; o.connect(g); g.connect(c.destination);
+            g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .02);
+            if (decay) g.gain.exponentialRampToValueAtTime(0.001, t + on); else { g.gain.setValueAtTime(v, t + on - .03); g.gain.linearRampToValueAtTime(0, t + on); }
+            o.start(t); o.stop(t + on + .05); }
+          t += on + off; } };
+      run(); rtimer = setInterval(run, cyc * 1000);
+    } catch (e) {
+      try { if (c.state !== 'closed') await c.close(); } catch (ignored) {}
+      if (rctx === c) rctx = null;
+      audioError(e);
+    }
   }
   function stopRing() { clearInterval(rtimer); clearTimeout(rstop); try { rctx && rctx.close(); } catch (e) {} rctx = null; if(customAudio){customAudio.pause();customAudio.currentTime=0;customAudio=null;} }
   const ring = (i, dev, vol) => loop(RT[i] ? RT[i].s : RT[0].s, dev, vol);
@@ -120,11 +140,12 @@ const PhoneAudio = (() => {
     if (!url) return ring(0, dev, vol);
     const a = new Audio(url); customAudio = a; a.loop = true; a.preload = 'auto';
     a.volume = Math.max(0, Math.min(1, vol / 100));
-    a.onerror = () => { if (customAudio === a) stopRing(); };
-    const playback = a.play();
-    if (dev && a.setSinkId) await a.setSinkId(dev).catch(() => {});
-    if (customAudio !== a) return;
-    try { await playback; } catch (e) { if (customAudio === a) stopRing(); }
+    a.onerror = () => { if (customAudio === a) { audioError(new Error('Не удалось загрузить аудиофайл рингтона')); stopRing(); } };
+    try {
+      await selectOutput(a, dev);
+      if (customAudio !== a) return;
+      await a.play();
+    } catch (e) { if (customAudio === a) { audioError(e); stopRing(); } }
   }
   const previewFile = (url, dev, vol) => { ringFile(url, dev, vol); rstop = setTimeout(stopRing, 4000); };
   const ringback = dev => loop(BACK, dev, 60);

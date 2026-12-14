@@ -72,7 +72,7 @@ class Sip extends EventEmitter {
     for (const t of ['regTo', 'regTimer']) clearTimeout(this[t]);
     clearInterval(this.ka);
     for (const s of ['sock', 'rtp']) { try { this[s] && this[s].close(); } catch (e) {} this[s] = null; }
-    if (this.call) { clearTimeout(this.call.to); this.call = null; }
+    if (this.call) { clearTimeout(this.call.to); if (this.call.reinvite) clearTimeout(this.call.reinvite.to); if (this.call.transfer) clearTimeout(this.call.transfer.to); if (this.call.dtmf) clearTimeout(this.call.dtmf.to); this.call = null; }
     this.registered = false;
   }
   openRtp() {

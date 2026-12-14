@@ -254,7 +254,7 @@ function paintRecordingSettings(){recToggle.classList.toggle('on',!!S.recording.
 paintRecordingSettings();
 recToggle.onclick=()=>{S.recording.enabled=!S.recording.enabled;paintRecordingSettings();phone.setSettings({recording:S.recording});if(!S.recording.enabled)endRecording();else if(callAnswered)beginRecording();};
 $('#recording-folder-btn').onclick=async()=>{try{const p=await phone.chooseRecordingFolder();if(p){S.recording.directory=p;paintRecordingSettings();phone.setSettings({recording:S.recording});}}catch(e){toast('Не удалось выбрать папку записей')}};
-function beginRecording(){if(!S.recording.enabled||recordingActive||!callAnswered)return;recordingActive=true;PhoneAudio.startRecording();phone.recordingStart({number:activeCallNumber||'call'});$('#rec-indicator').classList.add('on');}
+function beginRecording(){if(!S.recording.enabled||recordingActive||!callAnswered||!audioOn)return;recordingActive=true;PhoneAudio.startRecording();phone.recordingStart({number:activeCallNumber||'call'});$('#rec-indicator').classList.add('on');}
 function endRecording(){if(!recordingActive)return;recordingActive=false;PhoneAudio.stopRecording();phone.recordingStop();$('#rec-indicator').classList.remove('on');}
 phone.onRecordingError(d=>{endRecording();toast('Ошибка записи: '+(d.message||'неизвестная ошибка'));});
 S.general=S.general||{theme:'auto',startWithWindows:true,minimizeToTray:true,alwaysOnTop:true};

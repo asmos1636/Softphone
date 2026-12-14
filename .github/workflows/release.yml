@@ -52,3 +52,5 @@ jobs:
           if ($missing.Count -gt 0) {
             throw "Release $env:GITHUB_REF_NAME is missing required assets: $($missing -join ', ')"
           }
+
+# Trigger the first Windows installer build for version 0.2.29.

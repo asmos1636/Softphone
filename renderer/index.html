@@ -415,8 +415,9 @@ const startAudio=async pt=>{if(audioOn)return;audioOn=true;const previousMeter=s
    $('#cst').textContent=why;toast(why+' · входящий звук звонка продолжит работать');
   }
  }catch(e){audioOn=false;const why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||e.name||'ошибка аудиосистемы');$('#cst').textContent=why;toast(why+' · проверьте настройки аудио Windows')} };
-function showCall(n,inc){activeCallNumber=String(n||'');$('#call').dataset.callState=inc?'active':'outgoing';callAnswered=false;const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
-function finishUI(){endRecording();clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#dtmf-panel').classList.remove('on');$('#call').classList.remove('on');$('#inc').classList.remove('on');$('.c').forEach(c=>c.classList.remove('on'))}
+let finishTimer=null;
+function showCall(n,inc){clearTimeout(finishTimer);finishTimer=null;activeCallNumber=String(n||'');$('#call').dataset.callState=inc?'active':'outgoing';callAnswered=false;const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
+function finishUI(){clearTimeout(finishTimer);finishTimer=null;endRecording();clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callAnswered=false;activeCallNumber='';callButtons[1].classList.remove('on');callButtons[1].lastChild.textContent='Удержание';$('#dtmf-panel').classList.remove('on');$('#call').classList.remove('on');$('#inc').classList.remove('on');$('.c').forEach(c=>c.classList.remove('on'))}
 startCall=function(n){showCall(n,false);phone.call(n)};
 $('#hang').onclick=()=>{phone.hangup()};
 phone.onRtp(({pt,data})=>PhoneAudio.push(data,pt));
@@ -429,10 +430,14 @@ phone.onCallState(d=>{
   if(d.early){PhoneAudio.stopRing();startAudio(d.pt)}else if(!ringbackOn){ringbackOn=true;PhoneAudio.ringback(A().out)}}
  else if(d.s==='answered'){$('#call').dataset.callState='active';callAnswered=true;ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt).then(beginRecording);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
  else if(d.s==='ended'){callAnswered=false;endRecording();addLog(d);clearInterval(tm);
-  // Не закрываем аудиоконтекст сразу: иначе сигнал отбоя обрывается.
-  PhoneAudio.stop();audioOn=false;ringbackOn=false;
+  // Освобождаем аудио и планируем закрытие независимо от доступности устройства вывода.
+  PhoneAudio.stop().catch(()=>{});audioOn=false;ringbackOn=false;
+  const delay=d.dir==='out'&&!d.answered?1500:900;
   if(d.dir==='out'&&!d.answered&&$('#call').classList.contains('on'))$('#cst').textContent=d.reason;
-  PhoneAudio.endTone(A().out).finally(()=>setTimeout(finishUI,d.dir==='out'&&!d.answered?1500:900))}});
+  clearTimeout(finishTimer);finishTimer=setTimeout(finishUI,delay);
+  // Сигнал отбоя не должен блокировать возврат интерфейса при зависшем setSinkId/AudioContext.
+  Promise.resolve().then(()=>PhoneAudio.endTone(A().out)).catch(()=>{});
+ }});
 // ---- входящий ----
 const ringNow=()=>A().customRingtone?PhoneAudio.ringFile(A().customRingtone,A().ring,A().ringVol):PhoneAudio.ring(A().ringtone,A().ring,A().ringVol);
 const os=silence;silence=function(v){os(v);if(v)PhoneAudio.stopRing();else if($('#inc').classList.contains('on'))ringNow()};

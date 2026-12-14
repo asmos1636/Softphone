@@ -255,7 +255,7 @@ html.app body{font-family:var(--font-ui,"Segoe UI",sans-serif);font-size:calc(14
    <div class="cap">Рингтон</div>
    <div class="card" id="rts"></div>
    <div class="card">
-    <div class="f"><label>Громкость звонка</label><input type="range" value="70"></div>
+    <div class="f"><label>Громкость звонка</label><input id="ring-volume" type="range" value="70"></div>
     <div class="f"><label>Шумоподавление</label><div class="tg on"></div></div>
     <div class="f"><label>Эхоподавление</label><div class="tg on"></div></div>
     <div class="f"><label>Автоусиление микрофона</label><div class="tg"></div></div>
@@ -548,7 +548,7 @@ fill(ss[0],D.mic,A().mic,'mic');fill(ss[1],D.out,A().out,'out');fill(ss[2],D.out
 const callOut=$('.devsel');callOut.textContent='';callOut.add(new Option('По умолчанию',''));let outIndex=0;
 for(const x of D.out)if(x.deviceId!=='default'&&x.deviceId!=='communications')callOut.add(new Option(x.label||('Устройство '+(++outIndex)),x.deviceId));
 callOut.value=A().out||'';callOut.onchange=()=>{A().out=callOut.value;saveAud();PhoneAudio.setOutput(A().out)};
-const tg=$$('#s-snd .tg');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
+const tg=$('#s-snd .tg:not(#dtmf-sound)');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
 const rows=$$('#rts .rt'),customRow=rows[4],customLabel=customRow&&customRow.querySelector('span'),customPreview=customRow&&customRow.querySelector('.pb');
 function paintRingtone(){
  rows.forEach((r,i)=>r.classList.toggle('on',A().customRingtone?i===4:i===A().ringtone));
@@ -570,7 +570,7 @@ if(customRow)customRow.addEventListener('click',e=>{
  chooseCustomRingtone()
 });
 paintRingtone();
-const vol=$('#s-snd input[type=range]');vol.value=A().ringVol;vol.onchange=()=>{A().ringVol=+vol.value;saveAud()};
+const vol=$('#ring-volume');vol.value=A().ringVol;vol.onchange=()=>{A().ringVol=+vol.value;saveAud()};
 const dtmfToggle=$('#dtmf-sound'),dtmfVolume=$('#dtmf-volume');
 A().dtmfSound=A().dtmfSound!==false;A().dtmfVol=Number.isFinite(+A().dtmfVol)?+A().dtmfVol:40;
 dtmfToggle.classList.toggle('on',A().dtmfSound);dtmfVolume.value=A().dtmfVol;

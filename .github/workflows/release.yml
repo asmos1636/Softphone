@@ -1,11 +1,11 @@
-name: Build and publish Windows release
+name: Build and publish Windows diagnostic prerelease
 
 on:
   push:
+    branches:
+      - "v0.2.30"
     tags:
       - "v*"
-    branches:
-      - "v0.2.29"
 
 permissions:
   contents: write
@@ -23,15 +23,15 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm install
-      - name: Verify tag and package version
+      - name: Verify diagnostic version
         shell: pwsh
         run: |
-          $tagVersion = "$env:GITHUB_REF_NAME".TrimStart('v')
+          $expectedVersion = "0.2.30"
           $packageVersion = (node -p "require('./package.json').version").Trim()
-          if ($tagVersion -ne $packageVersion) { throw "Tag version $tagVersion does not match package.json version $packageVersion" }
+          if ($expectedVersion -ne $packageVersion) { throw "Expected $expectedVersion but package.json is $packageVersion" }
       - name: Run SIP smoke tests
         run: npm test
-      - name: Build installer and publish GitHub Release
+      - name: Build and publish diagnostic prerelease
         run: npm run dist -- --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -40,15 +40,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $version = "$env:GITHUB_REF_NAME".TrimStart('v')
-          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:GITHUB_REF_NAME" | ConvertFrom-Json
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/v0.2.30" | ConvertFrom-Json
+          if (-not $release.prerelease) { throw "Diagnostic release must be marked prerelease" }
           $assets = @($release.assets | ForEach-Object { $_.name })
-          $required = @(
-            "Softphone-Setup-$version.exe",
-            "Softphone-Setup-$version.exe.blockmap",
-            "latest.yml"
-          )
+          $required = @("Softphone-Setup-0.2.30.exe", "Softphone-Setup-0.2.30.exe.blockmap", "latest.yml")
           $missing = @($required | Where-Object { $_ -notin $assets })
-          if ($missing.Count -gt 0) {
-            throw "Release $env:GITHUB_REF_NAME is missing required assets: $($missing -join ', ')"
-          }
+          if ($missing.Count -gt 0) { throw "Missing release assets: $($missing -join ', ')" }

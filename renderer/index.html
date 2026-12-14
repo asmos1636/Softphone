@@ -201,13 +201,15 @@ html.app .wb:hover{background:var(--line)}
  <section class="view" id="v-set"><h2>Настройки</h2>
   <div class="seg" id="seg"><button class="on" data-s="acc">Учётная запись</button><button data-s="snd">Звук</button><button data-s="gen">Основные</button></div>
   <div class="sec on" id="s-acc">
-   <div class="status"><span class="dot"></span>Зарегистрирован · 270@uuppo.ru</div>
+   <div class="status"><span class="dot"></span>Проверка учётной записи…</div>
    <div class="card">
-    <div class="f"><label>Сервер</label><input value="10.10.100.2"></div>
-    <div class="f"><label>Домен</label><input value="uuppo.ru"></div>
-    <div class="f"><label>Номер</label><input value="270"></div>
-    <div class="f"><label>Пароль</label><input type="password" value="secret"></div>
+    <div class="f"><label>Сервер</label><input placeholder="Адрес SIP-сервера"></div>
+    <div class="f"><label>Домен</label><input placeholder="SIP-домен"></div>
+    <div class="f"><label>Номер</label><input placeholder="Внутренний номер"></div>
+    <div class="f"><label>Пароль</label><input type="password" placeholder="Пароль SIP-учётной записи" autocomplete="new-password"></div>
    </div>
+   <button class="pb" id="save-account" style="width:100%;margin-top:10px">Сохранить учётную запись</button>
+   <div id="account-save-status" style="font-size:11px;color:var(--t2);margin:8px 2px" aria-live="polite">Изменения вступят в силу после сохранения.</div>
    <details><summary>Дополнительно</summary><div class="card">
     <div class="f"><label>Транспорт</label><select><option>UDP</option><option>TCP</option><option>TLS</option></select></div>
     <div class="f"><label>Перерегистрация, с</label><input value="300"></div>
@@ -480,11 +482,19 @@ $('#dtmf-panel').addEventListener('click',e=>{const b=e.target.closest('button[d
 [callButtons[4],callButtons[5]].forEach(b=>{b.style.opacity='.35';b.title='Пока не реализовано';b.addEventListener('click',e=>e.stopPropagation(),true)});
 // ---- настройки: учётная запись ----
 const ai=$('#s-acc>.card input'),adv=$('#s-acc details input'),ts=$('#s-acc details select');
-[ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server,S.account.domain,S.account.user,S.account.password];adv[0].value=S.account.expires;adv[1].value=S.account.keepalive;
-ts.options[1].disabled=ts.options[2].disabled=true;let t1;
-[...ai,...adv].forEach(i=>i.addEventListener('input',()=>{clearTimeout(t1);t1=setTimeout(()=>{
- S.account={...S.account,server:ai[0].value.trim(),domain:ai[1].value.trim(),user:ai[2].value.trim(),password:ai[3].value,expires:+adv[0].value||300,keepalive:+adv[1].value||15};
- phone.setSettings({account:S.account});reg={ok:false,reason:'Подключение…'};paintReg()},900)}));
+[ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server||'',S.account.domain||'',S.account.user||'',S.account.password||''];adv[0].value=S.account.expires||300;adv[1].value=S.account.keepalive||15;
+ts.options[1].disabled=ts.options[2].disabled=true;
+const accountSaveStatus=$('#account-save-status'),accountSaveButton=$('#save-account');
+accountSaveButton.addEventListener('click',async()=>{
+ const account={...S.account,server:ai[0].value.trim(),domain:ai[1].value.trim(),user:ai[2].value.trim(),password:ai[3].value,expires:+adv[0].value||300,keepalive:+adv[1].value||15};
+ const missing=[['server','сервер'],['domain','домен'],['user','номер'],['password','пароль']].filter(([key])=>!String(account[key]||'').trim()).map(([,label])=>label);
+ if(missing.length){accountSaveStatus.textContent='Не заполнено: '+missing.join(', ');accountSaveStatus.style.color='var(--bad)';return;}
+ accountSaveButton.disabled=true;accountSaveStatus.textContent='Сохраняем настройки…';accountSaveStatus.style.color='var(--t2)';
+ try{await phone.setSettings({account});S.account=account;reg={ok:false,reason:'Настройки сохранены. Подключение…'};paintReg();accountSaveStatus.textContent='Настройки сохранены. Проверяем регистрацию…';accountSaveStatus.style.color='var(--ok)';}
+ catch(e){accountSaveStatus.textContent='Не удалось сохранить настройки: '+(e.message||'ошибка');accountSaveStatus.style.color='var(--bad)';}
+ finally{accountSaveButton.disabled=false;}
+});
+[...ai,...adv].forEach(i=>i.addEventListener('input',()=>{accountSaveStatus.textContent='Есть несохранённые изменения';accountSaveStatus.style.color='var(--t2)'}));
 // ---- настройки: звук ----
 const saveAud=()=>phone.setSettings({audio:S.audio});
 const D=await PhoneAudio.devices().catch(()=>({mic:[],out:[]})),ss=$$('#s-snd .card select');

@@ -12,6 +12,7 @@ const icon = n => nativeImage.createFromPath(path.join(__dirname, 'build', n));
 const st = { dnd: false, mute: false, reg: false, missed: 0, inCall: false, callState: 'idle' };
 let win, tray, trayMenuWindow, aboutWindow, quitting = false, autoShown = false;
 let updateState = { status: app.isPackaged ? 'idle' : 'dev' };
+let recordingFd = null, recordingBytes = 0, recordingPath = null;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -206,8 +207,48 @@ function hideIfAuto() {
   if (autoShown) { win.hide(); autoShown = false; }
 }
 
+
+function recordingHeader(dataBytes) {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + dataBytes, 4); h.write('WAVE', 8);
+  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(2, 22); h.writeUInt32LE(8000, 24); h.writeUInt32LE(32000, 28);
+  h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(dataBytes, 40);
+  return h;
+}
+function stopRecording() {
+  if (recordingFd === null) return;
+  try { fs.writeSync(recordingFd, recordingHeader(recordingBytes), 0, 44, 0); fs.closeSync(recordingFd); }
+  catch (e) { audioDiagnostic({ event: 'recording-finalize-error', message: e.message }); try { fs.closeSync(recordingFd); } catch (_) {} }
+  recordingFd = null; recordingBytes = 0; recordingPath = null;
+}
+function startRecording(meta = {}) {
+  stopRecording();
+  try {
+    const dir = cfg.recording && cfg.recording.directory || path.join(app.getPath('documents'), 'Softphone Recordings');
+    fs.mkdirSync(dir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const number = String(meta.number || 'unknown').replace(/[^0-9+_-]/g, '_').slice(0, 40);
+    recordingPath = path.join(dir, stamp + '_' + number + '.wav');
+    recordingFd = fs.openSync(recordingPath, 'w');
+    fs.writeSync(recordingFd, recordingHeader(0));
+    recordingBytes = 0;
+    audioDiagnostic({ event: 'recording-start', file: recordingPath });
+  } catch (e) {
+    stopRecording();
+    sendRecordingError(e.message);
+  }
+}
+function sendRecordingError(message) {
+  if (win && !win.isDestroyed()) win.webContents.send('recording:error', { message: String(message || 'Ошибка записи') });
+}
+
 ipcMain.on('audio:diagnostic', (_, data) => audioDiagnostic({ event: 'renderer', ...(data && typeof data === 'object' ? data : { message: String(data) }) }));
 ipcMain.on('tray-menu:action', (_, action) => trayMenuAction(String(action || '')));
+ipcMain.on('recording:start', (_, meta) => { if (cfg.recording && cfg.recording.enabled) startRecording(meta); });
+ipcMain.on('recording:chunk', (_, data) => { if (recordingFd === null || !data) return; try { const b = Buffer.from(data); fs.writeSync(recordingFd, b); recordingBytes += b.length; } catch (e) { stopRecording(); sendRecordingError(e.message); } });
+ipcMain.on('recording:stop', stopRecording);
+ipcMain.handle('recording:choose-folder', async () => { const result = await dialog.showOpenDialog(win, { title: 'Папка для записей', properties: ['openDirectory', 'createDirectory'] }); return result.canceled || !result.filePaths.length ? null : result.filePaths[0]; });
 ipcMain.on('win:minimize', () => win.minimize());
 ipcMain.on('win:hide', () => win.hide());
 ipcMain.on('state', (_, s) => { Object.assign(st, s); updateTray(); });
@@ -245,6 +286,7 @@ ipcMain.handle('settings:set', (_, p) => {
     cfg.account = { ...cfg.account, ...p.account };
   }
   if (p.audio) cfg.audio = { ...cfg.audio, ...p.audio };
+  if (p.recording) cfg.recording = { ...cfg.recording, ...p.recording };
   if (p.general) {
     cfg.general = { ...cfg.general, ...p.general };
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
@@ -254,4 +296,4 @@ ipcMain.handle('settings:set', (_, p) => {
   settings.save(cfg);
   if (restart) startEngine();
 });
-app.on('before-quit', () => { quitting = true; engine.stop(); });
+app.on('before-quit', () => { quitting = true; stopRecording(); engine.stop(); });

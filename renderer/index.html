@@ -604,14 +604,22 @@ $('#dtmf-panel').addEventListener('click',e=>{const b=e.target.closest('button[d
 
 // ---- настройки: звук ----
 const saveAud=()=>phone.setSettings({audio:S.audio});
-const D=await PhoneAudio.devices().catch(()=>({mic:[],out:[]})),ss=$$('#s-snd .card select');
-function fill(sel,list,cur,key){sel.textContent='';sel.add(new Option('По умолчанию',''));let k=0;
- for(const x of list)if(x.deviceId!=='default'&&x.deviceId!=='communications')sel.add(new Option(x.label||('Устройство '+(++k)),x.deviceId));
- sel.value=cur;if(sel.value!==cur)sel.value='';sel.onchange=()=>{A()[key]=sel.value;saveAud();if(key==='mic')restartMeter()}}
-fill(ss[0],D.mic,A().mic,'mic');fill(ss[1],D.out,A().out,'out');fill(ss[2],D.out,A().ring,'ring');
-const callOut=$('.devsel');callOut.textContent='';callOut.add(new Option('По умолчанию',''));let outIndex=0;
-for(const x of D.out)if(x.deviceId!=='default'&&x.deviceId!=='communications')callOut.add(new Option(x.label||('Устройство '+(++outIndex)),x.deviceId));
-callOut.value=A().out||'';callOut.onchange=()=>{A().out=callOut.value;saveAud();PhoneAudio.setOutput(A().out)};
+const ss=$$('#s-snd .card select'),callOut=$('.devsel');
+function fill(sel,list,cur){cur=cur||'';sel.textContent='';sel.add(new Option('По умолчанию',''));let k=0;
+ for(const x of list)if(x.deviceId&&x.deviceId!=='default'&&x.deviceId!=='communications')sel.add(new Option(x.label||('Устройство '+(++k)),x.deviceId));
+ sel.value=cur;if(sel.value!==cur)sel.value=''}
+ss[0].onchange=()=>{A().mic=ss[0].value;saveAud();restartMeter()};
+ss[1].onchange=()=>{A().out=ss[1].value;callOut.value=A().out;saveAud();PhoneAudio.setOutput(A().out)};
+ss[2].onchange=()=>{A().ring=ss[2].value;saveAud()};
+callOut.onchange=()=>{A().out=callOut.value;ss[1].value=A().out;saveAud();PhoneAudio.setOutput(A().out)};
+let devBusy=false;
+// Список устройств обновляется без await: зависание enumerateDevices больше не блокирует остальные настройки.
+async function refreshDevices(unlock){if(devBusy)return;devBusy=true;
+ try{const D=await PhoneAudio.devices(unlock);fill(ss[0],D.mic,A().mic);fill(ss[1],D.out,A().out);fill(ss[2],D.out,A().ring);fill(callOut,D.out,A().out)}
+ catch(e){console.error('[Softphone] device refresh failed:',e)}finally{devBusy=false}}
+refreshDevices(true);
+if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>refreshDevices(false));
+$('#seg').addEventListener('click',()=>{if(!audioOn)refreshDevices(false)});
 const tg=$$('#s-snd .tg:not(#dtmf-sound)');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
 const rows=$$('#rts .rt'),customRow=rows[4],customLabel=customRow&&customRow.querySelector('span'),customPreview=customRow&&customRow.querySelector('.pb');
 function paintRingtone(){
@@ -645,7 +653,7 @@ const soundTestButtons=$$('#s-snd .f .pb');
 async function runSoundTest(action){
  try{
   if(action==='headphones')await PhoneAudio.beep(A().out);
-  else if(action==='ring')await PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
+  else if(action==='ring'){if(A().customRingtone)await PhoneAudio.previewFile(A().customRingtone,A().ring,A().ringVol);else await PhoneAudio.preview(A().ringtone,A().ring,A().ringVol)}
  }catch(e){toast('Не удалось воспроизвести звук: '+(e.message||'ошибка аудио'))}
 }
 if(soundTestButtons[0])soundTestButtons[0].onclick=e=>{e.preventDefault();runSoundTest('headphones')};
@@ -697,7 +705,7 @@ $('#tabs').addEventListener('click',restartMeter);$('#seg').addEventListener('cl
    else if(index===1)audio.preview(0,'',70);
   }catch(err){console.error('[Softphone] audio settings fallback failed:',err);try{toast('Не удалось выполнить действие: '+(err.message||err))}catch(_){}}
  },true);
-}); 
+});}
 </script>
 </body>
 </html>

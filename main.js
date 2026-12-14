@@ -60,7 +60,7 @@ function init() {
     width: initialSize.width, height: initialSize.height, minWidth: initialSize.width, maxWidth: initialSize.width, minHeight: initialSize.height, maxHeight: initialSize.height,
     maximizable: false, fullscreenable: false, frame: false, show: false,
     backgroundColor: '#101426', icon: icon('icon.png'),   // непрозрачное окно: углы скругляет сама Windows 11
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.webContents.on('preload-error', (event, preloadPath, error) => {
     audioDiagnostic({ event: 'preload-error', preloadPath, message: error && error.message, stack: error && error.stack });

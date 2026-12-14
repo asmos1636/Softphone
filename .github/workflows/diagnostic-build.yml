@@ -25,14 +25,14 @@ jobs:
       - name: Run existing smoke tests
         run: npm test
       - name: Build Windows installer (without publishing a release)
-        run: npm run dist -- --win nsis
+        run: npm run dist -- --win nsis --publish never
       - name: Upload diagnostic installer
         uses: actions/upload-artifact@v4
         with:
           name: Softphone-diagnostic-${{ github.sha }}
           path: |
-            dist/Softphone-Setup-*.exe
-            dist/Softphone-Setup-*.exe.blockmap
+            dist/*.exe
+            dist/*.exe.blockmap
             dist/latest.yml
           if-no-files-found: error
           retention-days: 7

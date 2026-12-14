@@ -56,14 +56,15 @@ function init() {
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
 
   const initialSize = themeWindowSize(cfg.general && cfg.general.theme);
+  const preloadPath = path.join(__dirname, 'preload.js');
+  audioDiagnostic({ event: 'preload-check', preloadPath, exists: fs.existsSync(preloadPath), electron: process.versions.electron, chrome: process.versions.chrome });
   win = new BrowserWindow({
     width: initialSize.width, height: initialSize.height, minWidth: initialSize.width, maxWidth: initialSize.width, minHeight: initialSize.height, maxHeight: initialSize.height,
     maximizable: false, fullscreenable: false, frame: false, show: false,
     backgroundColor: '#101426', icon: icon('icon.png'),   // непрозрачное окно: углы скругляет сама Windows 11
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false },
   });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  // Capture Electron startup failures that otherwise leave the renderer in demo mode.
+  // Capture Electron startup failures before navigation begins.
   win.webContents.on('did-finish-load', async () => {
     try {
       const bridge = await win.webContents.executeJavaScript("typeof window.phone");
@@ -81,11 +82,11 @@ function init() {
   win.webContents.on('render-process-gone', (_event, details) => {
     audioDiagnostic({ event: 'renderer-process-gone', details });
   });
-  win.webContents.on('console-message', (_event, details) => {
-    if (details && details.level >= 2) {
-      audioDiagnostic({ event: 'renderer-console-error', message: details.message, line: details.lineNumber, source: details.sourceId, level: details.level });
-    }
+  // Electron 33 emits positional console-message arguments: level, message, line, source.
+  win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    if (level >= 2) audioDiagnostic({ event: 'renderer-console-error', message, line, source: sourceId, level });
   });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
   // Крестик убирает окно в трей; сворачивание управляется настройкой.
   win.on('minimize', e => { if (cfg.general.minimizeToTray) { e.preventDefault(); win.hide(); } });

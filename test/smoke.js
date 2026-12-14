@@ -19,6 +19,11 @@ srv.on('message', (m, ri) => {
     if (!authOk(r)) return snd(resp(r, 401, 'Unauthorized', [`WWW-Authenticate: Digest realm="${REALM}", nonce="${NONCE}", qop="auth", algorithm=MD5`]), to);
     step.reg = true; client = to; return snd(resp(r, 200, 'OK', ['Expires: 300']), to);
   }
+  if (r.method === 'INFO') {
+    step.info = (step.info || 0) + 1; step.infoBody = r.body;
+    if (!authOk(r)) return snd(resp(r, 401, 'Unauthorized', [`WWW-Authenticate: Digest realm="${REALM}", nonce="${NONCE}", qop="auth"`]), to);
+    return snd(resp(r, 200, 'OK'), to);
+  }
   if (r.method === 'REFER') {
     step.ref = (step.ref || 0) + 1;
     if (!authOk(r)) return snd(resp(r, 401, 'Unauthorized', [`WWW-Authenticate: Digest realm="${REALM}", nonce="${NONCE}", qop="auth"`]), to);
@@ -47,7 +52,7 @@ prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); });
 
 (async () => {
   await new Promise(r => srv.bind(5090, '127.0.0.1', r)); await new Promise(r => prtp.bind(0, '127.0.0.1', r));
-  const e = new Sip(); const ev = []; ['registered', 'unregistered', 'ringing', 'answered', 'ended', 'incoming', 'hold', 'hold-error', 'transfer'].forEach(n => e.on(n, d => ev.push([n, d])));
+  const e = new Sip(); const ev = []; ['registered', 'unregistered', 'ringing', 'answered', 'ended', 'incoming', 'hold', 'hold-error', 'transfer', 'dtmf'].forEach(n => e.on(n, d => ev.push([n, d])));
   const wait = (f, ms = 3000) => new Promise((res, rej) => { const t = Date.now(); const i = setInterval(() => { if (f()) { clearInterval(i); res(); } else if (Date.now() - t > ms) { clearInterval(i); rej(new Error('timeout ' + f)); } }, 20); });
   await e.start({ server: '127.0.0.1:5090', domain: REALM, user: '270', password: PASS });
   await wait(() => step.reg); ok(ev.some(x => x[0] === 'registered'), 'регистрация с digest-авторизацией');
@@ -55,6 +60,8 @@ prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); });
   // исходящий
   e.callTo('102'); await wait(() => ev.some(x => x[0] === 'answered'));
   ok(step.inv === 2 && step.ack, 'исходящий: INVITE с авторизацией, ACK'); ok(ev.some(x => x[0] === 'ringing'), 'исходящий: получен 180');
+  e.sendDtmf('5'); await wait(() => ev.some(x => x[0] === 'dtmf' && x[1].status === 'sent'));
+  ok(step.info === 2 && /Signal=5/.test(step.infoBody) && /Duration=160/.test(step.infoBody), 'DTMF: SIP INFO с digest-авторизацией');
   e.sendRtp(Buffer.alloc(160, 0xd5)); await wait(() => got.length); ok(got[0].length === 172 && got[0][1] === 8, 'RTP от клиента: заголовок + 160 байт PCMA');
   prtp.send(Buffer.concat([Buffer.from([0x80, 8, 0, 1, 0, 0, 0, 160, 0, 0, 0, 1]), Buffer.alloc(160, 0x55)]), e.rtpPort, '127.0.0.1');
   let rx; e.once('rtp', p => rx = p); await wait(() => rx); ok(rx.length === 160, 'RTP к клиенту: payload 160 байт');

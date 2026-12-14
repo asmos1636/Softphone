@@ -146,8 +146,9 @@ async function loadSmgContacts() {
   const all = []; let offset = 0; const pageSize = 500;
   while (true) {
     const body = await smgRequest('/api/v1/abonents?limit=' + pageSize + '&offset=' + offset);
-    let rows = normalizeSmgRows(body);
-    if (!rows.length && body && Number(body.count) > 0) throw new Error('Не удалось распознать формат ответа списка абонентов');
+    if (body && typeof body === 'object' && body.ok === false) throw new Error(String(body.message || body.error || 'Служба вернула ошибку'));
+    if (body && !Array.isArray(body) && typeof body === 'object' && !['abonents', 'payload', 'data'].some(key => Array.isArray(body[key]))) throw new Error('Неизвестный формат ответа списка абонентов');
+    const rows = normalizeSmgRows(body);
     all.push(...rows);
     if (rows.length < pageSize || (body && Number.isFinite(Number(body.total)) && offset + rows.length >= Number(body.total))) break;
     offset += pageSize;

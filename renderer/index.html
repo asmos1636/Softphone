@@ -292,7 +292,7 @@ $('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)r
 phone.onTrayNavigate(section=>{const key=section==='settings'||section==='set'?'set':section==='log'?'log':null;if(!key)return;activateTab(key);});
 const L={1:'',2:'АБВГ',3:'ДЕЖЗ',4:'ИЙКЛ',5:'МНОП',6:'РСТУ',7:'ФХЦЧ',8:'ШЩЪЫ',9:'ЬЭЮЯ',0:'+','*':'','#':''};
 $('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<button class="k" data-d="${d}">${d}<small>${L[d]}</small></button>`).join('');
-let people=[['Иван Петров','101'],['Мария Соколова','102'],['Бухгалтерия','210'],['Приёмная','100'],['Сергей Орлов','158'],['Анна Бальжиева','231']];
+let people=[];
 const name=n=>(people.find(p=>p[1]===n)||[n])[0];
 let buf='';const draw=()=>{$('#num').textContent=buf;$('#hint').textContent=buf?(people.find(p=>p[1]===buf)?.[0]||''):'Введите номер'};draw();
 $('#pad').onclick=e=>{const k=e.target.closest('.k');if(k){buf+=k.dataset.d;draw()}};
@@ -300,7 +300,7 @@ $('#bk').onclick=()=>{buf=buf.slice(0,-1);draw()};
 addEventListener('keydown',e=>{if(!$('#v-dial').classList.contains('on')||e.target.matches('input'))return;if(/^[0-9*#]$/.test(e.key)){buf+=e.key;draw()}else if(e.key==='Backspace'){buf=buf.slice(0,-1);draw()}else if(e.key==='Enter')$('#dialgo').click()});
 const logd=[['210','вход','12:40','2 мин'],['102','исх','11:15','5 мин'],['158','проп','10:02',''],['101','вход','вчера','1 мин'],['231','проп','вчера','']];
 $('#log').innerHTML=logd.map(([n,t,d])=>`<div class="row ${t==='проп'?'miss':''}" data-n="${n}"><div class="av">${name(n)[0]}</div><div class="m"><b>${name(n)}</b><span>${n} · ${t==='вход'?'входящий':t==='исх'?'исходящий':'пропущенный'}</span></div><time>${d}</time></div>`).join('');
-const drawCon=f=>{$('#con').innerHTML=people.filter(p=>(p[0]+p[1]).toLowerCase().includes(f.toLowerCase())).map(([a,n])=>`<div class="row" data-n="${n}"><div class="av">${a[0]}</div><div class="m"><b>${a}</b><span>${n}</span></div></div>`).join('')};drawCon('');
+const drawCon=f=>{const rows=people.filter(p=>(p[0]+p[1]).toLowerCase().includes(f.toLowerCase()));$('#con').innerHTML=rows.length?rows.map(([a,n])=>`<div class="row" data-n="${n}"><div class="av">${a[0]}</div><div class="m"><b>${a}</b><span>${n}</span></div></div>`).join(''):'<div class="empty">'+(people.length?'Контакты не найдены':'Нет загруженных контактов Eltex SMG-3016')+'</div>'};drawCon('');
 $('#q').oninput=e=>drawCon(e.target.value);
 $$('#log,#con').forEach(el=>el.onclick=e=>{const r=e.target.closest('.row');if(r)startCall(r.dataset.n)});
 $('#dialgo').onclick=()=>{if(buf){const number=buf;buf='';draw();startCall(number)}};
@@ -353,7 +353,7 @@ paintSmg();
 smgEnabled.onclick=()=>{smgEnabled.classList.toggle('on');saveSmg();if(S.smg.enabled)refreshSmgContacts()};
 [smgHost,smgPort,smgLogin,smgPassword].forEach(input=>input.addEventListener('change',saveSmg));
 async function testSmg(){saveSmg();smgStatus.textContent='Проверяем подключение…';const result=await phone.testSmgConnection();smgStatus.textContent=result.ok?result.message:'Ошибка: '+result.message;smgStatus.style.color=result.ok?'var(--ok)':'var(--bad)';return result.ok;}
-async function refreshSmgContacts(){saveSmg();if(!S.smg.enabled){smgStatus.textContent='Справочник выключен';return;}smgStatus.textContent='Загружаем контакты…';try{const result=await phone.getSmgContacts();const rows=result.contacts||[];if(rows.length){people=rows.map(x=>[x.name||x.number,x.number]);for(const x of rows)names[x.number]=x.name||x.number;drawCon($('#q').value);draw();renderLog();}smgStatus.textContent=result.error?'Кэш: '+rows.length+' · '+result.error:(result.cached?'Кэш контактов: ':'Загружено контактов: ')+rows.length+(result.updatedAt?' · '+new Date(result.updatedAt).toLocaleString('ru-RU'):'');smgStatus.style.color=result.error?'var(--bad)':'var(--ok)';}catch(e){smgStatus.textContent='Ошибка: '+e.message;smgStatus.style.color='var(--bad)';}}
+async function refreshSmgContacts(){saveSmg();if(!S.smg.enabled){smgStatus.textContent='Справочник выключен';return;}smgStatus.textContent='Загружаем контакты…';try{const result=await phone.getSmgContacts();const rows=result.contacts||[];people=rows.map(x=>[x.name||x.number,x.number]);for(const x of rows)names[x.number]=x.name||x.number;drawCon($('#q').value);draw();renderLog();smgStatus.textContent=result.error?'Кэш: '+rows.length+' · '+result.error:(result.cached?'Кэш контактов: ':'Загружено контактов: ')+rows.length+(result.updatedAt?' · '+new Date(result.updatedAt).toLocaleString('ru-RU'):'');smgStatus.style.color=result.error?'var(--bad)':'var(--ok)';}catch(e){smgStatus.textContent='Ошибка: '+e.message;smgStatus.style.color='var(--bad)';}}
 $('#smg-test').onclick=testSmg;
 $('#smg-refresh').onclick=refreshSmgContacts;
 if(S.smg.enabled)refreshSmgContacts();else smgStatus.textContent='Справочник выключен';

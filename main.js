@@ -167,7 +167,17 @@ async function testSmgConnection() {
 
 function startEngine() {
   const a = cfg.account;
-  if (!a.server || !a.domain || !a.user || !a.password) { engine.stop(); lastReg = { ok: false, reason: 'Укажите пароль в настройках' }; st.reg = false; updateTray(); win.webContents.send('reg', lastReg); return; }
+  const missing = [
+    ['server', 'сервер'],
+    ['domain', 'домен'],
+    ['user', 'номер'],
+    ['password', 'пароль']
+  ].filter(([key]) => !String(a[key] || '').trim()).map(([, label]) => label);
+  if (missing.length) {
+    engine.stop();
+    lastReg = { ok: false, reason: 'Заполните поле: ' + missing.join(', ') };
+    st.reg = false; updateTray(); win.webContents.send('reg', lastReg); return;
+  }
   lastReg = { ok: false, reason: 'Подключение…' };
   engine.start(a).catch(e => { lastReg = { ok: false, reason: e.message }; win.webContents.send('reg', lastReg); });
 }

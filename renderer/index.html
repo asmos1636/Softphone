@@ -336,6 +336,21 @@ if(window.phone){(async()=>{
 document.documentElement.classList.add('app');
 const w=$$('.wb');w[0].onclick=()=>phone.minimize();w[1].onclick=()=>phone.hide();
 const S=await phone.getSettings(),A=()=>S.audio;
+// ---- настройки: учётная запись ----
+const ai=$('#s-acc>.card input'),adv=$('#s-acc details input'),ts=$('#s-acc details select');
+[ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server||'',S.account.domain||'',S.account.user||'',S.account.password||''];adv[0].value=S.account.expires||300;adv[1].value=S.account.keepalive||15;
+ts.options[1].disabled=ts.options[2].disabled=true;
+const accountSaveStatus=$('#account-save-status'),accountSaveButton=$('#save-account');
+accountSaveButton.addEventListener('click',async()=>{
+ const account={...S.account,server:ai[0].value.trim(),domain:ai[1].value.trim(),user:ai[2].value.trim(),password:ai[3].value,expires:+adv[0].value||300,keepalive:+adv[1].value||15};
+ const missing=[['server','сервер'],['domain','домен'],['user','номер'],['password','пароль']].filter(([key])=>!String(account[key]||'').trim()).map(([,label])=>label);
+ if(missing.length){accountSaveStatus.textContent='Не заполнено: '+missing.join(', ');accountSaveStatus.style.color='var(--bad)';return;}
+ accountSaveButton.disabled=true;accountSaveStatus.textContent='Сохраняем настройки…';accountSaveStatus.style.color='var(--t2)';
+ try{await phone.setSettings({account});S.account=account;reg={ok:false,reason:'Настройки сохранены. Подключение…'};paintReg();accountSaveStatus.textContent='Настройки сохранены. Проверяем регистрацию…';accountSaveStatus.style.color='var(--ok)';}
+ catch(e){accountSaveStatus.textContent='Не удалось сохранить настройки: '+(e.message||'ошибка');accountSaveStatus.style.color='var(--bad)';}
+ finally{accountSaveButton.disabled=false;}
+});
+[...ai,...adv].forEach(i=>i.addEventListener('input',()=>{accountSaveStatus.textContent='Есть несохранённые изменения';accountSaveStatus.style.color='var(--t2)'}));
 S.recording=S.recording||{enabled:false,directory:''};
 let recordingActive=false,callAnswered=false,activeCallNumber='';
 const recToggle=$('#recording-toggle'),recFolder=$('#recording-folder');
@@ -480,21 +495,7 @@ callButtons[3].addEventListener('click',e=>{e.stopPropagation();const n=prompt('
 callButtons[2].addEventListener('click',e=>{e.stopPropagation();$('#dtmf-panel').classList.toggle('on')},true);
 $('#dtmf-panel').addEventListener('click',e=>{const b=e.target.closest('button[data-tone]');if(!b)return;phone.sendDtmf(b.dataset.tone)});
 [callButtons[4],callButtons[5]].forEach(b=>{b.style.opacity='.35';b.title='Пока не реализовано';b.addEventListener('click',e=>e.stopPropagation(),true)});
-// ---- настройки: учётная запись ----
-const ai=$('#s-acc>.card input'),adv=$('#s-acc details input'),ts=$('#s-acc details select');
-[ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server||'',S.account.domain||'',S.account.user||'',S.account.password||''];adv[0].value=S.account.expires||300;adv[1].value=S.account.keepalive||15;
-ts.options[1].disabled=ts.options[2].disabled=true;
-const accountSaveStatus=$('#account-save-status'),accountSaveButton=$('#save-account');
-accountSaveButton.addEventListener('click',async()=>{
- const account={...S.account,server:ai[0].value.trim(),domain:ai[1].value.trim(),user:ai[2].value.trim(),password:ai[3].value,expires:+adv[0].value||300,keepalive:+adv[1].value||15};
- const missing=[['server','сервер'],['domain','домен'],['user','номер'],['password','пароль']].filter(([key])=>!String(account[key]||'').trim()).map(([,label])=>label);
- if(missing.length){accountSaveStatus.textContent='Не заполнено: '+missing.join(', ');accountSaveStatus.style.color='var(--bad)';return;}
- accountSaveButton.disabled=true;accountSaveStatus.textContent='Сохраняем настройки…';accountSaveStatus.style.color='var(--t2)';
- try{await phone.setSettings({account});S.account=account;reg={ok:false,reason:'Настройки сохранены. Подключение…'};paintReg();accountSaveStatus.textContent='Настройки сохранены. Проверяем регистрацию…';accountSaveStatus.style.color='var(--ok)';}
- catch(e){accountSaveStatus.textContent='Не удалось сохранить настройки: '+(e.message||'ошибка');accountSaveStatus.style.color='var(--bad)';}
- finally{accountSaveButton.disabled=false;}
-});
-[...ai,...adv].forEach(i=>i.addEventListener('input',()=>{accountSaveStatus.textContent='Есть несохранённые изменения';accountSaveStatus.style.color='var(--t2)'}));
+
 // ---- настройки: звук ----
 const saveAud=()=>phone.setSettings({audio:S.audio});
 const D=await PhoneAudio.devices().catch(()=>({mic:[],out:[]})),ss=$$('#s-snd .card select');

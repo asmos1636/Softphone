@@ -112,7 +112,7 @@ function smgBaseUrl(s = cfg.smg || {}) {
   const host = String(s.host || '').trim();
   if (!host) throw new Error('Укажите IP-адрес компьютера телефониста');
   const port = Math.max(1, Math.min(65535, Number(s.port) || 8083));
-  const cleanHost = host.replace(/^https?:\\/\\//i, '').replace(/\\/$/, '');
+  const cleanHost = host.replace(/^https?:[/][/]/i, '').replace(/[/]$/, '');
   return `http://${cleanHost.includes(':') && !cleanHost.startsWith('[') ? '[' + cleanHost + ']' : cleanHost}:${port}`;
 }
 async function smgRequest(pathname, authenticated = true) {

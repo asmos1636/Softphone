@@ -63,6 +63,21 @@ function init() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Capture Electron startup failures that otherwise leave the renderer in demo mode.
+  win.webContents.on('preload-error', (_event, preloadPath, error) => {
+    audioDiagnostic({ event: 'preload-error', preloadPath, message: error && (error.stack || error.message) || String(error) });
+  });
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (isMainFrame) audioDiagnostic({ event: 'renderer-load-failed', errorCode, errorDescription, validatedURL });
+  });
+  win.webContents.on('render-process-gone', (_event, details) => {
+    audioDiagnostic({ event: 'renderer-process-gone', details });
+  });
+  win.webContents.on('console-message', (_event, details) => {
+    if (details && details.level >= 2) {
+      audioDiagnostic({ event: 'renderer-console-error', message: details.message, line: details.lineNumber, source: details.sourceId, level: details.level });
+    }
+  });
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
   // Крестик убирает окно в трей; сворачивание управляется настройкой.
   win.on('minimize', e => { if (cfg.general.minimizeToTray) { e.preventDefault(); win.hide(); } });

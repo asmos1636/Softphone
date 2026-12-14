@@ -632,7 +632,7 @@ dtmfSoundEnabled=A().dtmfSound;dtmfSoundVolume=A().dtmfVol;
 dtmfToggle.classList.toggle('on',dtmfSoundEnabled);dtmfVolume.value=dtmfSoundVolume;
 dtmfToggle.onclick=()=>{A().dtmfSound=!A().dtmfSound;dtmfSoundEnabled=A().dtmfSound;dtmfToggle.classList.toggle('on',dtmfSoundEnabled);saveAud()};
 dtmfVolume.oninput=()=>{A().dtmfVol=+dtmfVolume.value;dtmfSoundVolume=A().dtmfVol;saveAud()};
-const soundTestButtons=$('#s-snd .f .pb');
+const soundTestButtons=$$('#s-snd .f .pb');
 async function runSoundTest(action){
  try{
   if(action==='headphones')await PhoneAudio.beep(A().out);

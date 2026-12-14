@@ -29,9 +29,9 @@ const PhoneAudio = (() => {
   if (typeof window === 'undefined') return codec;
 
   // ---- звонок: микрофон -> RTP, RTP -> динамик ----
-  let ctx, stream, proc, pt = 8, muted = false, queue = [], cur = null, idx = 0, playing = false, onPacket = null;
+  let ctx, stream, proc, pt = 8, muted = false, queue = [], cur = null, idx = 0, playing = false, onPacket = null, onRecordingChunk = null, recording = false;
   async function start(o) {
-    await stop(); pt = o.pt || 8; onPacket = o.onPacket; queue = []; cur = null; playing = false;
+    await stop(); pt = o.pt || 8; onPacket = o.onPacket; onRecordingChunk = o.onRecordingChunk || null; recording = false; queue = []; cur = null; playing = false;
     ctx = new AudioContext({ sampleRate: 8000, latencyHint: 'interactive' });
     // Звонок начинается из SIP-события, а не напрямую из клика; Chromium
     // может оставить AudioContext suspended из-за autoplay policy.
@@ -57,12 +57,16 @@ const PhoneAudio = (() => {
     let cap = [];
     proc.onaudioprocess = e => {
       const inp = e.inputBuffer.getChannelData(0), out = e.outputBuffer.getChannelData(0);
+      const rec = recording ? new Int16Array(inp.length * 2) : null;
       for (let i = 0; i < inp.length; i++) { cap.push(!stream || muted ? 0 : inp[i]); if (cap.length === 160) { onPacket && onPacket(enc(cap, pt)); cap = []; } }
       for (let i = 0; i < out.length; i++) {
-        if (!playing) { if (queue.length >= 3) playing = true; else { out[i] = 0; continue; } }
-        if (!cur || idx >= cur.length) { cur = queue.shift(); idx = 0; if (!cur) { playing = false; out[i] = 0; continue; } }
-        out[i] = cur[idx++];
+        let remote = 0;
+        if (!playing) { if (queue.length >= 3) playing = true; else { out[i] = 0; if (rec) { rec[i * 2] = 0; rec[i * 2 + 1] = Math.max(-32768, Math.min(32767, Math.round((stream && !muted ? inp[i] : 0) * 32767))); } continue; } }
+        if (!cur || idx >= cur.length) { cur = queue.shift(); idx = 0; if (!cur) { playing = false; out[i] = 0; if (rec) { rec[i * 2] = 0; rec[i * 2 + 1] = Math.max(-32768, Math.min(32767, Math.round((stream && !muted ? inp[i] : 0) * 32767))); } continue; } }
+        remote = cur[idx++]; out[i] = remote;
+        if (rec) { rec[i * 2] = Math.max(-32768, Math.min(32767, Math.round(remote * 32767))); rec[i * 2 + 1] = Math.max(-32768, Math.min(32767, Math.round((stream && !muted ? inp[i] : 0) * 32767))); }
       }
+      if (rec && onRecordingChunk) onRecordingChunk(new Uint8Array(rec.buffer));
     };
     if (src) src.connect(proc);
     proc.connect(ctx.destination);
@@ -73,7 +77,7 @@ const PhoneAudio = (() => {
   let stopTask = Promise.resolve();
   function stop() {
     const oldStream = stream, oldProc = proc, oldCtx = ctx;
-    stream = ctx = proc = null; muted = false; queue = []; cur = null; playing = false;
+    recording = false; onRecordingChunk = null; stream = ctx = proc = null; muted = false; queue = []; cur = null; playing = false;
     const release = async () => {
       try { oldStream && oldStream.getTracks().forEach(t => { t.enabled = false; t.stop(); }); } catch (e) {}
       try { oldProc && (oldProc.onaudioprocess = null, oldProc.disconnect()); } catch (e) {}
@@ -203,6 +207,6 @@ const PhoneAudio = (() => {
       throw e;
     }
   }
-  return { ...codec, start, push, stop, setOutput, setMute: m => { muted = m; }, ring, ringFile, previewFile, ringback, stopRing, preview, beep, endTone, devices, meter, tones: RT.map(x => x.n) };
+  return { ...codec, start, push, stop, startRecording: () => { recording = true; }, stopRecording: () => { recording = false; }, setOutput, setMute: m => { muted = m; }, ring, ringFile, previewFile, ringback, stopRing, preview, beep, endTone, devices, meter, tones: RT.map(x => x.n) };
 })();
 if (typeof module !== 'undefined') module.exports = PhoneAudio;

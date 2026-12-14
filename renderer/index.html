@@ -429,6 +429,15 @@ $('#meter').innerHTML='<i></i>'.repeat(14);
 </script>
 <script src="audio.js"></script>
 <script>
+if (!window.phone) {
+  document.documentElement.classList.add('app');
+  document.body.innerHTML = '<main style="min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:28px;text-align:center;color:var(--t);font:14px/1.5 Segoe UI, sans-serif"><h2 style="margin-bottom:12px">Не удалось запустить Softphone</h2><p>Не загрузился системный модуль приложения (preload). Кнопки временно недоступны.</p><p style="margin-top:12px;color:var(--t2)">Закройте приложение и откройте его снова. Если ошибка повторится, отправьте файл audio-diagnostics.log из папки данных Softphone в поддержку.</p></main>';
+  console.error('[Softphone] startup aborted: window.phone bridge is unavailable');
+  throw new Error('Preload bridge window.phone is unavailable');
+}
+</script>
+
+<script>
 if(window.phone){(async()=>{
 document.documentElement.classList.add('app');
 const w=$$('.wb');w[0].onclick=()=>phone.minimize();w[1].onclick=()=>phone.hide();

@@ -33,3 +33,20 @@ jobs:
         run: npm run dist -- --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify release assets were uploaded
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "$env:GITHUB_REF_NAME".TrimStart('v')
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:GITHUB_REF_NAME" | ConvertFrom-Json
+          $assets = @($release.assets | ForEach-Object { $_.name })
+          $required = @(
+            "Softphone-Setup-$version.exe",
+            "Softphone-Setup-$version.exe.blockmap",
+            "latest.yml"
+          )
+          $missing = @($required | Where-Object { $_ -notin $assets })
+          if ($missing.Count -gt 0) {
+            throw "Release $env:GITHUB_REF_NAME is missing required assets: $($missing -join ', ')"
+          }

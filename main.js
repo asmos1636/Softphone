@@ -82,9 +82,14 @@ function init() {
   win.webContents.on('render-process-gone', (_event, details) => {
     audioDiagnostic({ event: 'renderer-process-gone', details });
   });
-  // Electron 33 emits positional console-message arguments: level, message, line, source.
-  win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
-    if (level >= 2) audioDiagnostic({ event: 'renderer-console-error', message, line, source: sourceId, level });
+  // Support both the details-object API (Electron 30+) and the legacy positional API.
+  win.webContents.on('console-message', (_event, detailsOrLevel, message, line, sourceId) => {
+    const details = detailsOrLevel && typeof detailsOrLevel === 'object'
+      ? detailsOrLevel
+      : { level: detailsOrLevel, message, lineNumber: line, sourceId };
+    if (details && Number(details.level) >= 2) {
+      audioDiagnostic({ event: 'renderer-console-error', message: details.message, line: details.lineNumber, source: details.sourceId, level: details.level });
+    }
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });

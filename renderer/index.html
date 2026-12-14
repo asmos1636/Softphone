@@ -248,13 +248,13 @@ document.documentElement.classList.add('app');
 const w=$$('.wb');w[0].onclick=()=>phone.minimize();w[1].onclick=()=>phone.hide();
 const S=await phone.getSettings(),A=()=>S.audio;
 S.recording=S.recording||{enabled:false,directory:''};
-let recordingActive=false;
+let recordingActive=false,callAnswered=false,activeCallNumber='';
 const recToggle=$('#recording-toggle'),recFolder=$('#recording-folder');
 function paintRecordingSettings(){recToggle.classList.toggle('on',!!S.recording.enabled);recFolder.textContent=S.recording.directory||'Документы\\Softphone Recordings';}
 paintRecordingSettings();
-recToggle.onclick=()=>{S.recording.enabled=!S.recording.enabled;paintRecordingSettings();phone.setSettings({recording:S.recording});};
+recToggle.onclick=()=>{S.recording.enabled=!S.recording.enabled;paintRecordingSettings();phone.setSettings({recording:S.recording});if(!S.recording.enabled)endRecording();else if(callAnswered)beginRecording();};
 $('#recording-folder-btn').onclick=async()=>{try{const p=await phone.chooseRecordingFolder();if(p){S.recording.directory=p;paintRecordingSettings();phone.setSettings({recording:S.recording});}}catch(e){toast('Не удалось выбрать папку записей')}};
-function beginRecording(){if(!S.recording.enabled||recordingActive)return;recordingActive=true;PhoneAudio.startRecording();phone.recordingStart({number:$('#inc').dataset.n||$('#cname').textContent||'call'});$('#rec-indicator').classList.add('on');}
+function beginRecording(){if(!S.recording.enabled||recordingActive||!callAnswered)return;recordingActive=true;PhoneAudio.startRecording();phone.recordingStart({number:activeCallNumber||'call'});$('#rec-indicator').classList.add('on');}
 function endRecording(){if(!recordingActive)return;recordingActive=false;PhoneAudio.stopRecording();phone.recordingStop();$('#rec-indicator').classList.remove('on');}
 phone.onRecordingError(d=>{endRecording();toast('Ошибка записи: '+(d.message||'неизвестная ошибка'));});
 S.general=S.general||{theme:'auto',startWithWindows:true,minimizeToTray:true,alwaysOnTop:true};
@@ -335,7 +335,7 @@ const startAudio=async pt=>{if(audioOn)return;audioOn=true;const previousMeter=s
    $('#cst').textContent=why;toast(why+' · входящий звук звонка продолжит работать');
   }
  }catch(e){audioOn=false;const why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||e.name||'ошибка аудиосистемы');$('#cst').textContent=why;toast(why+' · проверьте настройки аудио Windows')} };
-function showCall(n,inc){const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
+function showCall(n,inc){activeCallNumber=String(n||'');callAnswered=false;const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
 function finishUI(){endRecording();clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#dtmf-panel').classList.remove('on');$('#call').classList.remove('on');$('#inc').classList.remove('on');$('.c').forEach(c=>c.classList.remove('on'))}
 startCall=function(n){showCall(n,false);phone.call(n)};
 $('#hang').onclick=()=>{phone.hangup()};
@@ -347,8 +347,8 @@ phone.onCallState(d=>{
  else if(d.s==='dtmf'&&d.status==='failed')toast('Не удалось отправить DTMF '+d.digit+': '+(d.reason||''));
  if(d.s==='ringing'){$('#cst').textContent='Вызов…';
   if(d.early){PhoneAudio.stopRing();startAudio(d.pt)}else if(!ringbackOn){ringbackOn=true;PhoneAudio.ringback(A().out)}}
- else if(d.s==='answered'){ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt).then(beginRecording);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
- else if(d.s==='ended'){endRecording();addLog(d);clearInterval(tm);
+ else if(d.s==='answered'){callAnswered=true;ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt).then(beginRecording);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
+ else if(d.s==='ended'){callAnswered=false;endRecording();addLog(d);clearInterval(tm);
   // Не закрываем аудиоконтекст сразу: иначе сигнал отбоя обрывается.
   PhoneAudio.stop();audioOn=false;ringbackOn=false;
   if(d.dir==='out'&&!d.answered&&$('#call').classList.contains('on'))$('#cst').textContent=d.reason;

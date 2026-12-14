@@ -419,7 +419,7 @@ let finishTimer=null;
 function showCall(n,inc){clearTimeout(finishTimer);finishTimer=null;activeCallNumber=String(n||'');$('#call').dataset.callState=inc?'active':'outgoing';callAnswered=false;const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
 function finishUI(){clearTimeout(finishTimer);finishTimer=null;clearInterval(tm);callAnswered=false;activeCallNumber='';$('#dtmf-panel').classList.remove('on');$('#call').classList.remove('on');$('#inc').classList.remove('on');Array.from(document.getElementsByClassName('c')).forEach(c=>c.classList.remove('on'));callButtons[1].lastChild.textContent='Удержание';audioOn=false;ringbackOn=false;try{endRecording()}catch(e){}try{PhoneAudio.stop().catch(()=>{})}catch(e){}try{PhoneAudio.stopRing()}catch(e){}}
 startCall=function(n){showCall(n,false);phone.call(n)};
-$('#hang').onclick=()=>{clearInterval(tm);$('#call').classList.remove('on');Array.from(document.getElementsByClassName('c')).forEach(c=>c.classList.remove('on'))};
+$('#hang').onclick=()=>{phone.hangup()};
 phone.onRtp(({pt,data})=>PhoneAudio.push(data,pt));
 phone.onCallState(d=>{
  if(d.s==='hold'){$('#call').dataset.callState=d.held?'held':'active';callButtons[1].classList.toggle('on',!!d.held);callButtons[1].lastChild.textContent=d.held?'Возобновить':'Удержание';PhoneAudio.setMute(!!d.held||callButtons[0].classList.contains('on'));toast(d.held?'Звонок на удержании':'Звонок возобновлён')}

@@ -181,6 +181,29 @@ html.app .title{-webkit-app-region:drag}
 html.app .wb{-webkit-app-region:no-drag;cursor:pointer;border-radius:6px}
 html.app .wb:hover{background:var(--line)}
 </style>
+<style>
+/* Theme profiles: typography, control geometry and density vary with the selected design. */
+:root[data-theme="dark"]{--font-ui:"Segoe UI Variable","Segoe UI",sans-serif;--font-scale:1;--control-radius:12px}
+:root[data-theme="neon"]{--font-ui:"Bahnschrift","Segoe UI",sans-serif;--font-scale:1.02;--control-radius:8px}
+:root[data-theme="aqua"]{--font-ui:"Aptos","Segoe UI",sans-serif;--font-scale:1.015;--control-radius:18px}
+:root[data-theme="forest"]{--font-ui:"Candara","Segoe UI",sans-serif;--font-scale:1.02;--control-radius:16px}
+:root[data-theme="sunset"]{--font-ui:"Trebuchet MS","Segoe UI",sans-serif;--font-scale:1.035;--control-radius:20px}
+:root[data-theme="cyberpunk"]{--font-ui:"Bahnschrift SemiCondensed","Segoe UI",sans-serif;--font-scale:1.025;--control-radius:7px}
+:root[data-theme="minimal"]{--font-ui:"Arial","Segoe UI",sans-serif;--font-scale:.97;--control-radius:6px}
+:root[data-theme="beige"]{--font-ui:"Georgia","Segoe UI",sans-serif;--font-scale:1.015;--control-radius:16px}
+html.app body{font-family:var(--font-ui,"Segoe UI",sans-serif);font-size:calc(14px * var(--font-scale,1))}
+:root[data-theme] .card,:root[data-theme] .seg,:root[data-theme] .status,:root[data-theme] input.s,:root[data-theme] .log-filter{border-radius:var(--control-radius,12px)}
+:root[data-theme] .f label,:root[data-theme] .f input,:root[data-theme] .f select,:root[data-theme] .tab,:root[data-theme] .row .m,:root[data-theme] .theme-option{font-family:var(--font-ui,"Segoe UI",sans-serif)}
+:root[data-theme="neon"] .title b,:root[data-theme="cyberpunk"] .title b{letter-spacing:.35px;text-transform:uppercase}
+:root[data-theme="forest"] h2,:root[data-theme="beige"] h2{letter-spacing:-.45px}
+:root[data-theme="minimal"] .k,:root[data-theme="minimal"] .go{box-shadow:none;border-width:1px}
+:root[data-theme="neon"] .k,:root[data-theme="cyberpunk"] .k{font-weight:500;letter-spacing:.4px}
+:root[data-theme="sunset"] .k,:root[data-theme="aqua"] .k{font-weight:400}
+:root[data-theme="dark"] .card{backdrop-filter:blur(16px)}
+:root[data-theme="forest"] .card{box-shadow:inset 0 1px 0 color-mix(in srgb,var(--ok) 10%,transparent)}
+:root[data-theme="sunset"] .go{border-radius:24px}
+:root[data-theme="minimal"] .theme-option{border-radius:6px}
+</style>
 </head>
 <body>
 <div class="blob a"></div><div class="blob b"></div><div class="blob c"></div>
@@ -223,6 +246,11 @@ html.app .wb:hover{background:var(--line)}
     <div class="f"><label>Уровень</label><div class="meter" id="meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="f" style="border:0;padding-top:0"><span id="mic-status" style="font-size:11px;color:var(--t2)">Ожидание микрофона…</span></div>
     <div class="f"><label>Наушники</label><select><option>Наушники (гарнитура)</option><option>Динамики</option></select><button class="pb">Проверить</button></div>
     <div class="f"><label>Звонок</label><select><option>Динамики</option><option>Наушники (гарнитура)</option><option>Оба устройства</option></select><button class="pb">Проверить</button></div>
+   </div>
+   <div class="cap">Звуки клавиатуры</div>
+   <div class="card">
+    <div class="f"><label>Тон при нажатии</label><div class="tg" id="dtmf-sound" role="switch" aria-label="Звуки клавиатуры"></div></div>
+    <div class="f"><label>Громкость клавиш</label><input id="dtmf-volume" type="range" min="0" max="100" step="5" value="40"></div>
    </div>
    <div class="cap">Рингтон</div>
    <div class="card" id="rts"></div>
@@ -297,9 +325,23 @@ $('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<b
 let people=[];
 const name=n=>(people.find(p=>p[1]===n)||[n])[0];
 let buf='';const draw=()=>{$('#num').textContent=buf;$('#hint').textContent=buf?(people.find(p=>p[1]===buf)?.[0]||''):'Введите номер'};draw();
-$('#pad').onclick=e=>{const k=e.target.closest('.k');if(k){buf+=k.dataset.d;draw()}};
+let dtmfContext=null;
+const dtmfFrequencies={'1':[697,1209],'2':[697,1336],'3':[697,1477],'4':[770,1209],'5':[770,1336],'6':[770,1477],'7':[852,1209],'8':[852,1336],'9':[852,1477],'*':[941,1209],'0':[941,1336],'#':[941,1477]};
+function playDtmfSound(digit){
+ if(A().dtmfSound===false||!dtmfFrequencies[digit])return;
+ try{
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  if(!dtmfContext)dtmfContext=new C();
+  if(dtmfContext.state==='suspended')dtmfContext.resume().catch(()=>{});
+  const now=dtmfContext.currentTime,level=Math.max(0,Math.min(100,Number(A().dtmfVol??40)))/100*.12;
+  if(level<=0)return;
+  const gain=dtmfContext.createGain();gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(level,now+.008);gain.gain.setValueAtTime(level,now+.085);gain.gain.exponentialRampToValueAtTime(.0001,now+.115);gain.connect(dtmfContext.destination);
+  for(const frequency of dtmfFrequencies[digit]){const osc=dtmfContext.createOscillator();osc.type='sine';osc.frequency.value=frequency;osc.connect(gain);osc.start(now);osc.stop(now+.12);}
+ }catch(e){}
+}
+$('#pad').onclick=e=>{const k=e.target.closest('.k');if(k){playDtmfSound(k.dataset.d);buf+=k.dataset.d;draw()}};
 $('#bk').onclick=()=>{buf=buf.slice(0,-1);draw()};
-addEventListener('keydown',e=>{if(!$('#v-dial').classList.contains('on')||e.target.matches('input'))return;if(/^[0-9*#]$/.test(e.key)){buf+=e.key;draw()}else if(e.key==='Backspace'){buf=buf.slice(0,-1);draw()}else if(e.key==='Enter')$('#dialgo').click()});
+addEventListener('keydown',e=>{if(!$('#v-dial').classList.contains('on')||e.target.matches('input'))return;if(/^[0-9*#]$/.test(e.key)){playDtmfSound(e.key);buf+=e.key;draw()}else if(e.key==='Backspace'){buf=buf.slice(0,-1);draw()}else if(e.key==='Enter')$('#dialgo').click()});
 const logd=[['210','вход','12:40','2 мин'],['102','исх','11:15','5 мин'],['158','проп','10:02',''],['101','вход','вчера','1 мин'],['231','проп','вчера','']];
 $('#log').innerHTML=logd.map(([n,t,d])=>`<div class="row ${t==='проп'?'miss':''}" data-n="${n}"><div class="av">${name(n)[0]}</div><div class="m"><b>${name(n)}</b><span>${n} · ${t==='вход'?'входящий':t==='исх'?'исходящий':'пропущенный'}</span></div><time>${d}</time></div>`).join('');
 const drawCon=f=>{const rows=people.filter(p=>(p[0]+p[1]).toLowerCase().includes(f.toLowerCase()));$('#con').innerHTML=rows.length?rows.map(([a,n])=>`<div class="row" data-n="${n}"><div class="av">${a[0]}</div><div class="m"><b>${a}</b><span>${n}</span></div></div>`).join(''):'<div class="empty">'+(people.length?'Контакты не найдены':'Нет загруженных контактов Eltex SMG-3016')+'</div>'};drawCon('');
@@ -493,7 +535,7 @@ callButtons[0].addEventListener('click',()=>setTimeout(()=>PhoneAudio.setMute(ca
 callButtons[1].addEventListener('click',e=>{e.stopPropagation();phone.toggleHold() },true);
 callButtons[3].addEventListener('click',e=>{e.stopPropagation();const n=prompt('Перевести звонок на номер:');if(n&&n.trim())phone.transfer(n.trim())},true);
 callButtons[2].addEventListener('click',e=>{e.stopPropagation();$('#dtmf-panel').classList.toggle('on')},true);
-$('#dtmf-panel').addEventListener('click',e=>{const b=e.target.closest('button[data-tone]');if(!b)return;phone.sendDtmf(b.dataset.tone)});
+$('#dtmf-panel').addEventListener('click',e=>{const b=e.target.closest('button[data-tone]');if(!b)return;playDtmfSound(b.dataset.tone);phone.sendDtmf(b.dataset.tone)});
 [callButtons[4],callButtons[5]].forEach(b=>{b.style.opacity='.35';b.title='Пока не реализовано';b.addEventListener('click',e=>e.stopPropagation(),true)});
 
 // ---- настройки: звук ----
@@ -529,6 +571,11 @@ if(customRow)customRow.addEventListener('click',e=>{
 });
 paintRingtone();
 const vol=$('#s-snd input[type=range]');vol.value=A().ringVol;vol.onchange=()=>{A().ringVol=+vol.value;saveAud()};
+const dtmfToggle=$('#dtmf-sound'),dtmfVolume=$('#dtmf-volume');
+A().dtmfSound=A().dtmfSound!==false;A().dtmfVol=Number.isFinite(+A().dtmfVol)?+A().dtmfVol:40;
+dtmfToggle.classList.toggle('on',A().dtmfSound);dtmfVolume.value=A().dtmfVol;
+dtmfToggle.onclick=()=>{A().dtmfSound=!A().dtmfSound;dtmfToggle.classList.toggle('on',A().dtmfSound);saveAud()};
+dtmfVolume.oninput=()=>{A().dtmfVol=+dtmfVolume.value;saveAud()};
 const pb=$$('#s-snd .f .pb');pb[0].onclick=()=>PhoneAudio.beep(A().out);pb[1].onclick=()=>PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
 async function restartMeter(){const tk=++mt;const previous=stopMeter;stopMeter=null;if(previous){try{await previous()}catch(e){}}
  if(tk!==mt)return;

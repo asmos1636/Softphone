@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('phone', {
   sendDtmf: digit => ipcRenderer.send('call:dtmf', digit),
   rtpSend: u8 => ipcRenderer.send('rtp:send', u8),
   getSettings: () => ipcRenderer.invoke('settings:get'),
+  testSmgConnection: () => ipcRenderer.invoke('smg:test'),
+  getSmgContacts: () => ipcRenderer.invoke('smg:contacts'),
   setSettings: p => ipcRenderer.invoke('settings:set', p),
   chooseRingtone: () => ipcRenderer.invoke('ringtone:choose'),
   chooseRecordingFolder: () => ipcRenderer.invoke('recording:choose-folder'),

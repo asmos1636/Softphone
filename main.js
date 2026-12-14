@@ -62,7 +62,29 @@ function init() {
     backgroundColor: '#101426', icon: icon('icon.png'),   // непрозрачное окно: углы скругляет сама Windows 11
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('preload-error', (event, preloadPath, error) => {
+    audioDiagnostic({ event: 'preload-error', preloadPath, message: error && error.message, stack: error && error.stack });
+  });
+  win.webContents.on('render-process-gone', (event, details) => {
+    audioDiagnostic({ event: 'render-process-gone', details });
+  });
+  win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    audioDiagnostic({ event: 'did-fail-load', errorCode, errorDescription, validatedURL, isMainFrame });
+  });
+  win.webContents.on('console-message', (event, details) => {
+    if (details && details.level >= 2) audioDiagnostic({ event: 'renderer-console-error', level: details.level, message: details.message, line: details.lineNumber, source: details.sourceId });
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html')).catch(error => {
+    audioDiagnostic({ event: 'load-file-error', message: error.message, stack: error.stack });
+  });
+  win.webContents.on('did-finish-load', async () => {
+    try {
+      const bridge = await win.webContents.executeJavaScript('({ available: !!window.phone, methods: window.phone ? Object.keys(window.phone) : [] })');
+      audioDiagnostic({ event: 'renderer-ready', bridgeAvailable: bridge.available, bridgeMethods: bridge.methods });
+    } catch (error) {
+      audioDiagnostic({ event: 'renderer-probe-error', message: error.message, stack: error.stack });
+    }
+  });
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
   // Крестик убирает окно в трей; сворачивание управляется настройкой.
   win.on('minimize', e => { if (cfg.general.minimizeToTray) { e.preventDefault(); win.hide(); } });

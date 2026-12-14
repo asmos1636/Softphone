@@ -4,7 +4,7 @@ const file = () => path.join(app.getPath('userData'), 'settings.json');
 const defaults = {
   // Не подставляем демонстрационную SIP-учётную запись при первом запуске.
   account: { server: '', domain: '', user: '', password: '', expires: 300, keepalive: 15 },
-  audio: { mic: '', out: '', ring: '', ringtone: 0, customRingtone: '', customRingtoneName: '', ringVol: 70, noise: true, echo: true, agc: false },
+  audio: { mic: '', out: '', ring: '', ringtone: 0, customRingtone: '', customRingtoneName: '', ringVol: 70, dtmfSound: true, dtmfVol: 40, noise: true, echo: true, agc: false },
   general: { theme: 'auto', startWithWindows: true, minimizeToTray: true, alwaysOnTop: true },
   recording: { enabled: false, directory: '' },
   smg: { enabled: false, host: '', port: 8083, login: 'kross', password: '' },

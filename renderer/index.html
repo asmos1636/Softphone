@@ -339,9 +339,28 @@ function playDtmfSound(digit){
   for(const frequency of dtmfFrequencies[digit]){const osc=dtmfContext.createOscillator();osc.type='sine';osc.frequency.value=frequency;osc.connect(gain);osc.start(now);osc.stop(now+.12);}
  }catch(e){}
 }
-$('#pad').onclick=e=>{const k=e.target.closest('.k');if(k){playDtmfSound(k.dataset.d);buf+=k.dataset.d;draw()}};
-$('#bk').onclick=()=>{buf=buf.slice(0,-1);draw()};
-addEventListener('keydown',e=>{if(!$('#v-dial').classList.contains('on')||e.target.matches('input'))return;if(/^[0-9*#]$/.test(e.key)){playDtmfSound(e.key);buf+=e.key;draw()}else if(e.key==='Backspace'){buf=buf.slice(0,-1);draw()}else if(e.key==='Enter')$('#dialgo').click()});
+// Ввод номера не зависит от WebAudio: даже если звуковой движок недоступен,
+ // цифра всегда должна попадать в поле набора.
+function appendDialDigit(digit){
+ if(!/^[0-9*#]$/.test(String(digit)))return;
+ buf+=String(digit);draw();
+ try{playDtmfSound(String(digit))}catch(e){}
+}
+const dialPad=$('#pad');
+dialPad.addEventListener('click',e=>{
+ const k=e.target&&e.target.closest?e.target.closest('button.k'):null;
+ if(!k||!dialPad.contains(k))return;
+ appendDialDigit(k.dataset.d);
+});
+$('#bk').addEventListener('click',()=>{buf=buf.slice(0,-1);draw()});
+document.addEventListener('keydown',e=>{
+ const target=e.target;
+ if(!$('#v-dial').classList.contains('on'))return;
+ if(target&&(target.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)))return;
+ if(/^[0-9*#]$/.test(e.key)){e.preventDefault();appendDialDigit(e.key)}
+ else if(e.key==='Backspace'){e.preventDefault();buf=buf.slice(0,-1);draw()}
+ else if(e.key==='Enter')$('#dialgo').click();
+});
 const logd=[['210','вход','12:40','2 мин'],['102','исх','11:15','5 мин'],['158','проп','10:02',''],['101','вход','вчера','1 мин'],['231','проп','вчера','']];
 $('#log').innerHTML=logd.map(([n,t,d])=>`<div class="row ${t==='проп'?'miss':''}" data-n="${n}"><div class="av">${name(n)[0]}</div><div class="m"><b>${name(n)}</b><span>${n} · ${t==='вход'?'входящий':t==='исх'?'исходящий':'пропущенный'}</span></div><time>${d}</time></div>`).join('');
 const drawCon=f=>{const rows=people.filter(p=>(p[0]+p[1]).toLowerCase().includes(f.toLowerCase()));$('#con').innerHTML=rows.length?rows.map(([a,n])=>`<div class="row" data-n="${n}"><div class="av">${a[0]}</div><div class="m"><b>${a}</b><span>${n}</span></div></div>`).join(''):'<div class="empty">'+(people.length?'Контакты не найдены':'Нет загруженных контактов Eltex SMG-3016')+'</div>'};drawCon('');

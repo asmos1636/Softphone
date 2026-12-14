@@ -119,6 +119,51 @@ details summary{cursor:pointer;color:var(--acc);padding:10px 6px;list-style:none
 .demo button{border:1px solid var(--line);background:var(--glass);color:var(--t);border-radius:20px;padding:7px 14px;font:inherit;cursor:pointer;backdrop-filter:blur(20px)}
 </style>
 <style>
+/* Theme-specific icon language: each theme changes geometry, weight and treatment, not only hue. */
+:root[data-theme="dark"] .c i{border-radius:16px;background:linear-gradient(145deg,var(--glass2),var(--key))}
+:root[data-theme="dark"] .c svg,:root[data-theme="dark"] .tab svg{stroke-width:1.9}
+:root[data-theme="neon"] .c i{border-radius:12px;clip-path:polygon(12% 0,88% 0,100% 18%,100% 82%,88% 100%,12% 100%,0 82%,0 18%);background:linear-gradient(145deg,rgba(0,229,255,.16),rgba(255,43,214,.12));box-shadow:inset 0 0 0 1px var(--acc),0 0 16px color-mix(in srgb,var(--acc) 25%,transparent)}
+:root[data-theme="neon"] .c svg,:root[data-theme="neon"] .tab svg{stroke-width:1.45;filter:drop-shadow(0 0 3px var(--acc))}
+:root[data-theme="aqua"] .c i{border-radius:22px 22px 12px 22px;background:linear-gradient(145deg,color-mix(in srgb,var(--acc) 18%,var(--key)),var(--key));border-width:1.5px}
+:root[data-theme="aqua"] .c svg,:root[data-theme="aqua"] .tab svg{stroke-width:2.2}
+:root[data-theme="forest"] .c i{border-radius:55% 45% 55% 18%;background:linear-gradient(145deg,color-mix(in srgb,var(--ok) 17%,var(--key)),var(--key))}
+:root[data-theme="forest"] .c svg,:root[data-theme="forest"] .tab svg{stroke-width:2.05;stroke-linecap:round}
+:root[data-theme="sunset"] .c i{border-radius:18px 18px 18px 5px;background:linear-gradient(145deg,color-mix(in srgb,var(--bad) 15%,var(--key)),color-mix(in srgb,var(--acc) 12%,var(--key)))}
+:root[data-theme="sunset"] .c svg,:root[data-theme="sunset"] .tab svg{stroke-width:2.35}
+:root[data-theme="cyberpunk"] .c i{border-radius:8px;clip-path:polygon(0 0,82% 0,100% 18%,100% 100%,18% 100%,0 82%);background:linear-gradient(135deg,rgba(255,43,214,.18),rgba(0,229,255,.12));box-shadow:inset 0 0 0 1px var(--acc),0 0 12px color-mix(in srgb,var(--acc) 20%,transparent)}
+:root[data-theme="cyberpunk"] .c svg,:root[data-theme="cyberpunk"] .tab svg{stroke-width:1.55;stroke-dasharray:0}
+:root[data-theme="minimal"] .c i{border-radius:7px;background:transparent;border-color:color-mix(in srgb,var(--t) 22%,transparent);box-shadow:none}
+:root[data-theme="minimal"] .c svg,:root[data-theme="minimal"] .tab svg{stroke-width:1.35}
+:root[data-theme="beige"] .c i{border-radius:50% 50% 42% 42%;background:linear-gradient(160deg,#fff8e9,var(--key));box-shadow:inset 0 1px 3px rgba(111,86,57,.15),0 3px 8px rgba(83,61,36,.12)}
+:root[data-theme="beige"] .c svg,:root[data-theme="beige"] .tab svg{stroke-width:1.8;filter:drop-shadow(0 1px 0 rgba(255,255,255,.45))}
+
+/* Call screens use distinct visual states and semantic action colors. */
+:root{--answer:#20b86a;--decline:#e94f58;--hold:#d99a32;--transfer:#5688e8}
+:root[data-theme="neon"]{--answer:#00f0a0;--decline:#ff397d;--hold:#ffe45c;--transfer:#00cfff}
+:root[data-theme="aqua"]{--answer:#32cdb2;--decline:#f05d72;--hold:#e0b84c;--transfer:#42a8d8}
+:root[data-theme="forest"]{--answer:#72c66b;--decline:#df665d;--hold:#c3a34d;--transfer:#83b7a0}
+:root[data-theme="sunset"]{--answer:#67ce91;--decline:#f05c68;--hold:#ffbd69;--transfer:#c28bd7}
+:root[data-theme="cyberpunk"]{--answer:#b7ff3c;--decline:#ff4d6d;--hold:#ffe45c;--transfer:#00e5ff}
+:root[data-theme="minimal"]{--answer:#8bd5a8;--decline:#e58b8b;--hold:#c6b27f;--transfer:#9baec5}
+:root[data-theme="beige"]{--answer:#39845a;--decline:#c6534b;--hold:#b18a4d;--transfer:#718b9c}
+#call[data-call-state="outgoing"]{background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--acc) 22%,transparent),transparent 48%),var(--glass)}
+#call[data-call-state="incoming"]{background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--answer) 24%,transparent),transparent 48%),var(--glass)}
+#call[data-call-state="active"]{background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--ok) 18%,transparent),transparent 52%),var(--glass)}
+#call[data-call-state="held"]{background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--hold) 24%,transparent),transparent 52%),var(--glass)}
+#call[data-call-state="outgoing"] .big{background:linear-gradient(145deg,var(--acc),var(--b2))}
+#call[data-call-state="incoming"] .big,#inc[data-call-state="incoming"] .big{background:linear-gradient(145deg,var(--answer),var(--b1))}
+#call[data-call-state="active"] .big{background:linear-gradient(145deg,var(--ok),var(--acc))}
+#call[data-call-state="held"] .big{background:linear-gradient(145deg,var(--hold),var(--b3))}
+#hang{background:var(--decline);box-shadow:0 8px 24px color-mix(in srgb,var(--decline) 38%,transparent)}
+#acc{background:var(--answer);box-shadow:0 8px 24px color-mix(in srgb,var(--answer) 38%,transparent)}
+#dec{background:var(--decline);box-shadow:0 8px 24px color-mix(in srgb,var(--decline) 38%,transparent)}
+#ctl .c[data-action="hold"].on i{background:var(--hold);color:#fff;border-color:transparent;box-shadow:0 0 18px color-mix(in srgb,var(--hold) 36%,transparent)}
+#ctl .c[data-action="transfer"] i{color:var(--transfer)}
+#ctl .c[data-action="transfer"]:active i{background:var(--transfer);color:#fff}
+#ctl .c[data-action="mute"].on i{background:var(--acc);color:#fff;border-color:transparent}
+#ctl .c[data-action="speaker"].on i{background:var(--transfer);color:#fff;border-color:transparent}
+#stx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 html.app{background:transparent}
 html.app body{display:block;position:relative;height:100vh;min-height:0;padding:0;border-radius:0;overflow:hidden;background:var(--bg)}
 html.app .win{width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none;border:0}
@@ -140,7 +185,7 @@ html.app .wb:hover{background:var(--line)}
 <body>
 <div class="blob a"></div><div class="blob b"></div><div class="blob c"></div>
 <div class="win" id="win">
- <div class="title"><span class="dot" id="sdot"></span><b>270</b><span id="stx">на связи</span><span class="sp"></span><span class="wb">—</span><span class="wb">✕</span></div>
+ <div class="title"><span class="dot" id="sdot"></span><b id="line-id">—</b><span id="stx">нет связи</span><span class="sp"></span><span class="wb">—</span><span class="wb">✕</span></div>
 
  <section class="view on" id="v-dial">
   <div class="quick"><button class="qb" id="dnd"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Не беспокоить</button><button class="qb" id="mute"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path class="sl" d="M3 3l18 18"/></svg>Без звонка</button></div>
@@ -309,6 +354,7 @@ $$('#s-gen .tg[data-pref]').forEach(b=>{const k=b.dataset.pref;b.classList.toggl
 let reg=S.reg,audioOn=false,ringbackOn=false,pendingPt=8,mt=0,stopMeter=null;const names={};
 // ---- статус линии ----
 function paintReg(){
+ $('#line-id').textContent=S.account.user||'SIP';
  $('#stx').textContent=st.dnd?'не беспокоить':reg.ok?'на связи':(reg.reason||'нет связи');
  $('#sdot').style.background=st.dnd?'#ff9f0a':reg.ok?'':'#ff453a';$('#sdot').style.boxShadow=st.dnd?'0 0 8px #ff9f0a':reg.ok?'':'0 0 8px #ff453a';
  const B=$('.status');B.style.color=reg.ok?'var(--ok)':'var(--bad)';B.style.background=reg.ok?'rgba(48,199,89,.15)':'rgba(255,69,58,.15)';
@@ -369,19 +415,19 @@ const startAudio=async pt=>{if(audioOn)return;audioOn=true;const previousMeter=s
    $('#cst').textContent=why;toast(why+' · входящий звук звонка продолжит работать');
   }
  }catch(e){audioOn=false;const why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||e.name||'ошибка аудиосистемы');$('#cst').textContent=why;toast(why+' · проверьте настройки аудио Windows')} };
-function showCall(n,inc){activeCallNumber=String(n||'');callAnswered=false;const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
+function showCall(n,inc){activeCallNumber=String(n||'');$('#call').dataset.callState=inc?'active':'outgoing';callAnswered=false;const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
 function finishUI(){endRecording();clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#dtmf-panel').classList.remove('on');$('#call').classList.remove('on');$('#inc').classList.remove('on');$('.c').forEach(c=>c.classList.remove('on'))}
 startCall=function(n){showCall(n,false);phone.call(n)};
 $('#hang').onclick=()=>{phone.hangup()};
 phone.onRtp(({pt,data})=>PhoneAudio.push(data,pt));
 phone.onCallState(d=>{
- if(d.s==='hold'){callButtons[1].classList.toggle('on',!!d.held);callButtons[1].lastChild.textContent=d.held?'Возобновить':'Удержание';PhoneAudio.setMute(!!d.held||callButtons[0].classList.contains('on'));toast(d.held?'Звонок на удержании':'Звонок возобновлён')}
+ if(d.s==='hold'){$('#call').dataset.callState=d.held?'held':'active';callButtons[1].classList.toggle('on',!!d.held);callButtons[1].lastChild.textContent=d.held?'Возобновить':'Удержание';PhoneAudio.setMute(!!d.held||callButtons[0].classList.contains('on'));toast(d.held?'Звонок на удержании':'Звонок возобновлён')}
  else if(d.s==='hold-error')toast('Не удалось изменить удержание: '+(d.reason||''));
  else if(d.s==='transfer')toast(d.status==='completed'?'Перевод выполнен':d.status==='accepted'?'Запрос перевода принят':d.status==='progress'?'Перевод: '+(d.reason||'выполняется'):'Ошибка перевода: '+(d.reason||''));
  else if(d.s==='dtmf'&&d.status==='failed')toast('Не удалось отправить DTMF '+d.digit+': '+(d.reason||''));
- if(d.s==='ringing'){$('#cst').textContent='Вызов…';
+ if(d.s==='ringing'){$('#call').dataset.callState='outgoing';$('#cst').textContent='Вызов…';
   if(d.early){PhoneAudio.stopRing();startAudio(d.pt)}else if(!ringbackOn){ringbackOn=true;PhoneAudio.ringback(A().out)}}
- else if(d.s==='answered'){callAnswered=true;ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt).then(beginRecording);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
+ else if(d.s==='answered'){$('#call').dataset.callState='active';callAnswered=true;ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt).then(beginRecording);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
  else if(d.s==='ended'){callAnswered=false;endRecording();addLog(d);clearInterval(tm);
   // Не закрываем аудиоконтекст сразу: иначе сигнал отбоя обрывается.
   PhoneAudio.stop();audioOn=false;ringbackOn=false;
@@ -390,12 +436,13 @@ phone.onCallState(d=>{
 // ---- входящий ----
 const ringNow=()=>A().customRingtone?PhoneAudio.ringFile(A().customRingtone,A().ring,A().ringVol):PhoneAudio.ring(A().ringtone,A().ring,A().ringVol);
 const os=silence;silence=function(v){os(v);if(v)PhoneAudio.stopRing();else if($('#inc').classList.contains('on'))ringNow()};
-phone.onIncoming(c=>{names[c.number]=c.name;pendingPt=c.pt;$('#iname').textContent=c.name;$('#iav').textContent=(c.name||'?')[0];$('#inc').dataset.n=c.number;
+phone.onIncoming(c=>{names[c.number]=c.name;$('#inc').dataset.callState='incoming';pendingPt=c.pt;$('#iname').textContent=c.name;$('#iav').textContent=(c.name||'?')[0];$('#inc').dataset.n=c.number;
  silence(c.mute);$('#inc').classList.add('on');if(!c.mute)ringNow()});
 $('#acc').onclick=async()=>{const n=$('#inc').dataset.n;PhoneAudio.stopRing();$('#inc').classList.remove('on');showCall(n,true);await startAudio(pendingPt);phone.answer()};
 $('#dec').onclick=()=>{PhoneAudio.stopRing();$('#inc').classList.remove('on');phone.decline()};
 // ---- кнопки на экране разговора ----
-const callButtons=$$('#ctl .c');
+const callButtons=$('#ctl .c');
+callButtons.forEach((b,i)=>b.dataset.action=['mute','hold','keypad','transfer','add','speaker'][i]);
 callButtons[0].addEventListener('click',()=>setTimeout(()=>PhoneAudio.setMute(callButtons[0].classList.contains('on')||callButtons[1].classList.contains('on')),0));
 callButtons[1].addEventListener('click',e=>{e.stopPropagation();phone.toggleHold() },true);
 callButtons[3].addEventListener('click',e=>{e.stopPropagation();const n=prompt('Перевести звонок на номер:');if(n&&n.trim())phone.transfer(n.trim())},true);
@@ -403,7 +450,7 @@ callButtons[2].addEventListener('click',e=>{e.stopPropagation();$('#dtmf-panel')
 $('#dtmf-panel').addEventListener('click',e=>{const b=e.target.closest('button[data-tone]');if(!b)return;phone.sendDtmf(b.dataset.tone)});
 [callButtons[4],callButtons[5]].forEach(b=>{b.style.opacity='.35';b.title='Пока не реализовано';b.addEventListener('click',e=>e.stopPropagation(),true)});
 // ---- настройки: учётная запись ----
-const ai=$$('#s-acc>.card input'),adv=$$('#s-acc details input'),ts=$('#s-acc details select');
+const ai=$('#s-acc>.card input'),adv=$('#s-acc details input'),ts=$('#s-acc details select');
 [ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server,S.account.domain,S.account.user,S.account.password];adv[0].value=S.account.expires;adv[1].value=S.account.keepalive;
 ts.options[1].disabled=ts.options[2].disabled=true;let t1;
 [...ai,...adv].forEach(i=>i.addEventListener('input',()=>{clearTimeout(t1);t1=setTimeout(()=>{

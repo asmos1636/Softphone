@@ -613,8 +613,8 @@ async function chooseCustomRingtone(){
  try{
   const picked=await phone.chooseRingtone();if(!picked||!picked.url)return;
   A().customRingtone=picked.url;A().customRingtoneName=picked.name||'Свой рингтон';A().ringtone=-1;saveAud();paintRingtone();
-  PhoneAudio.previewFile(A().customRingtone,A().ring,A().ringVol);
- }catch(e){toast('Не удалось выбрать рингтон')}
+  await PhoneAudio.previewFile(A().customRingtone,A().ring,A().ringVol);
+ }catch(e){toast('Не удалось выбрать рингтон: '+(e.message||'ошибка'))}
 }
 rows.slice(0,4).forEach((r,i)=>r.addEventListener('click',e=>{
  if(e.target.closest('.pb')){PhoneAudio.preview(i,A().ring,A().ringVol);return}
@@ -632,7 +632,15 @@ dtmfSoundEnabled=A().dtmfSound;dtmfSoundVolume=A().dtmfVol;
 dtmfToggle.classList.toggle('on',dtmfSoundEnabled);dtmfVolume.value=dtmfSoundVolume;
 dtmfToggle.onclick=()=>{A().dtmfSound=!A().dtmfSound;dtmfSoundEnabled=A().dtmfSound;dtmfToggle.classList.toggle('on',dtmfSoundEnabled);saveAud()};
 dtmfVolume.oninput=()=>{A().dtmfVol=+dtmfVolume.value;dtmfSoundVolume=A().dtmfVol;saveAud()};
-const pb=$$('#s-snd .f .pb');pb[0].onclick=()=>PhoneAudio.beep(A().out);pb[1].onclick=()=>PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
+const soundTestButtons=$('#s-snd .f .pb');
+async function runSoundTest(action){
+ try{
+  if(action==='headphones')await PhoneAudio.beep(A().out);
+  else if(action==='ring')await PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
+ }catch(e){toast('Не удалось воспроизвести звук: '+(e.message||'ошибка аудио'))}
+}
+if(soundTestButtons[0])soundTestButtons[0].onclick=e=>{e.preventDefault();runSoundTest('headphones')};
+if(soundTestButtons[1])soundTestButtons[1].onclick=e=>{e.preventDefault();runSoundTest('ring')};
 async function restartMeter(){const tk=++mt;const previous=stopMeter;stopMeter=null;if(previous){try{await previous()}catch(e){}}
  if(tk!==mt)return;
  const status=$('#mic-status'),bars=$$('#meter i');bars.forEach(b=>b.style.height='4px');

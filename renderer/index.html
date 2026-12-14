@@ -548,7 +548,7 @@ fill(ss[0],D.mic,A().mic,'mic');fill(ss[1],D.out,A().out,'out');fill(ss[2],D.out
 const callOut=$('.devsel');callOut.textContent='';callOut.add(new Option('По умолчанию',''));let outIndex=0;
 for(const x of D.out)if(x.deviceId!=='default'&&x.deviceId!=='communications')callOut.add(new Option(x.label||('Устройство '+(++outIndex)),x.deviceId));
 callOut.value=A().out||'';callOut.onchange=()=>{A().out=callOut.value;saveAud();PhoneAudio.setOutput(A().out)};
-const tg=$('#s-snd .tg:not(#dtmf-sound)');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
+const tg=$$('#s-snd .tg:not(#dtmf-sound)');['noise','echo','agc'].forEach((k,i)=>{tg[i].classList.toggle('on',!!A()[k]);tg[i].addEventListener('click',()=>{A()[k]=tg[i].classList.contains('on');saveAud()})});
 const rows=$$('#rts .rt'),customRow=rows[4],customLabel=customRow&&customRow.querySelector('span'),customPreview=customRow&&customRow.querySelector('.pb');
 function paintRingtone(){
  rows.forEach((r,i)=>r.classList.toggle('on',A().customRingtone?i===4:i===A().ringtone));

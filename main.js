@@ -28,6 +28,16 @@ function audioDiagnostic(data) {
   } catch (e) {}
 }
 
+function themeWindowSize(theme) {
+  const sizes = {
+    dark: { width: 380, height: 680 }, neon: { width: 400, height: 720 },
+    aqua: { width: 390, height: 700 }, forest: { width: 380, height: 700 },
+    sunset: { width: 400, height: 720 }, cyberpunk: { width: 400, height: 720 },
+    minimal: { width: 370, height: 660 }, beige: { width: 390, height: 700 }
+  };
+  return sizes[theme] || sizes.dark;
+}
+
 function init() {
   audioDiagnostic({ event: 'startup', appName: app.getName(), version: app.getVersion(), isPackaged: app.isPackaged, execPath: process.execPath, userData: app.getPath('userData'), platform: process.platform, arch: process.arch });
   // Разрешаем только аудиозахват для окна приложения. Остальные разрешения
@@ -45,8 +55,9 @@ function init() {
   cfg = settings.load();
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
 
+  const initialSize = themeWindowSize(cfg.general && cfg.general.theme);
   win = new BrowserWindow({
-    width: 380, height: 680, minWidth: 380, maxWidth: 380, minHeight: 680, maxHeight: 680,
+    width: initialSize.width, height: initialSize.height, minWidth: initialSize.width, maxWidth: initialSize.width, minHeight: initialSize.height, maxHeight: initialSize.height,
     maximizable: false, fullscreenable: false, frame: false, show: false,
     backgroundColor: '#101426', icon: icon('icon.png'),   // непрозрачное окно: углы скругляет сама Windows 11
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
@@ -359,7 +370,14 @@ ipcMain.handle('settings:set', (_, p) => {
   if (p.recording) cfg.recording = { ...cfg.recording, ...p.recording };
   if (p.smg) { const next = { ...cfg.smg, ...p.smg }; if (p.smg.password === MASK) next.password = cfg.smg.password; cfg.smg = next; }
   if (p.general) {
+    const previousTheme = cfg.general && cfg.general.theme;
     cfg.general = { ...cfg.general, ...p.general };
+    if (cfg.general.theme !== previousTheme && win && !win.isDestroyed()) {
+      const size = themeWindowSize(cfg.general.theme);
+      win.setMinimumSize(size.width, size.height);
+      win.setMaximumSize(size.width, size.height);
+      win.setSize(size.width, size.height);
+    }
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
     if (!cfg.general.alwaysOnTop) win.setAlwaysOnTop(false);
     else if (win && win.isVisible() && st.inCall) win.setAlwaysOnTop(true, 'screen-saver');

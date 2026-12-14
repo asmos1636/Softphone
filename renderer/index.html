@@ -300,7 +300,7 @@ const cb=[['mic','Микрофон'],['hold','Удержание'],['kb','Кла
 $('#ctl').innerHTML=cb.map(([k,n])=>`<button class="c"><i>${ic[k]}</i>${n}</button>`).join('');
 $('#ctl').onclick=e=>{const c=e.target.closest('.c');if(c)c.classList.toggle('on')};
 function startCall(n){$('#cname').textContent=name(n);$('#cav').textContent=name(n)[0];$('#cst').textContent='Вызов…';$('#call').classList.add('on');sec=0;clearInterval(tm);setTimeout(()=>{if(!$('#call').classList.contains('on'))return;$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)},1500)}
-$('#hang').onclick=()=>{clearInterval(tm);$('#call').classList.remove('on');$$('.c').forEach(c=>c.classList.remove('on'))};
+$('#hang').onclick=()=>{clearInterval(tm);$('#call').classList.remove('on');$document.querySelectorAll('.c').forEach(c=>c.classList.remove('on'))};
 const st={dnd:false,mute:false};
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;$('#win').appendChild(d);setTimeout(()=>d.remove(),2600)}
 function setDnd(v){st.dnd=v;$('#dnd').classList.toggle('on',v);$('#dndtg').classList.toggle('on',v);$('#sdot').style.background=v?'#ff9f0a':'';$('#sdot').style.boxShadow=v?'0 0 8px #ff9f0a':'';$('#stx').textContent=v?'не беспокоить':'на связи'}

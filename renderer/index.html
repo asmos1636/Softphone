@@ -325,15 +325,15 @@ $('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<b
 let people=[];
 const name=n=>(people.find(p=>p[1]===n)||[n])[0];
 let buf='';const draw=()=>{$('#num').textContent=buf;$('#hint').textContent=buf?(people.find(p=>p[1]===buf)?.[0]||''):'Введите номер'};draw();
-let dtmfContext=null;
+let dtmfContext=null,dtmfSoundEnabled=true,dtmfSoundVolume=40;
 const dtmfFrequencies={'1':[697,1209],'2':[697,1336],'3':[697,1477],'4':[770,1209],'5':[770,1336],'6':[770,1477],'7':[852,1209],'8':[852,1336],'9':[852,1477],'*':[941,1209],'0':[941,1336],'#':[941,1477]};
 function playDtmfSound(digit){
- if(A().dtmfSound===false||!dtmfFrequencies[digit])return;
+ if(!dtmfSoundEnabled||!dtmfFrequencies[digit])return;
  try{
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
   if(!dtmfContext)dtmfContext=new C();
   if(dtmfContext.state==='suspended')dtmfContext.resume().catch(()=>{});
-  const now=dtmfContext.currentTime,level=Math.max(0,Math.min(100,Number(A().dtmfVol??40)))/100*.12;
+  const now=dtmfContext.currentTime,level=Math.max(0,Math.min(100,Number(dtmfSoundVolume)))/100*.12;
   if(level<=0)return;
   const gain=dtmfContext.createGain();gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(level,now+.008);gain.gain.setValueAtTime(level,now+.085);gain.gain.exponentialRampToValueAtTime(.0001,now+.115);gain.connect(dtmfContext.destination);
   for(const frequency of dtmfFrequencies[digit]){const osc=dtmfContext.createOscillator();osc.type='sine';osc.frequency.value=frequency;osc.connect(gain);osc.start(now);osc.stop(now+.12);}
@@ -573,9 +573,10 @@ paintRingtone();
 const vol=$('#ring-volume');vol.value=A().ringVol;vol.onchange=()=>{A().ringVol=+vol.value;saveAud()};
 const dtmfToggle=$('#dtmf-sound'),dtmfVolume=$('#dtmf-volume');
 A().dtmfSound=A().dtmfSound!==false;A().dtmfVol=Number.isFinite(+A().dtmfVol)?+A().dtmfVol:40;
-dtmfToggle.classList.toggle('on',A().dtmfSound);dtmfVolume.value=A().dtmfVol;
-dtmfToggle.onclick=()=>{A().dtmfSound=!A().dtmfSound;dtmfToggle.classList.toggle('on',A().dtmfSound);saveAud()};
-dtmfVolume.oninput=()=>{A().dtmfVol=+dtmfVolume.value;saveAud()};
+dtmfSoundEnabled=A().dtmfSound;dtmfSoundVolume=A().dtmfVol;
+dtmfToggle.classList.toggle('on',dtmfSoundEnabled);dtmfVolume.value=dtmfSoundVolume;
+dtmfToggle.onclick=()=>{A().dtmfSound=!A().dtmfSound;dtmfSoundEnabled=A().dtmfSound;dtmfToggle.classList.toggle('on',dtmfSoundEnabled);saveAud()};
+dtmfVolume.oninput=()=>{A().dtmfVol=+dtmfVolume.value;dtmfSoundVolume=A().dtmfVol;saveAud()};
 const pb=$$('#s-snd .f .pb');pb[0].onclick=()=>PhoneAudio.beep(A().out);pb[1].onclick=()=>PhoneAudio.preview(A().ringtone,A().ring,A().ringVol);
 async function restartMeter(){const tk=++mt;const previous=stopMeter;stopMeter=null;if(previous){try{await previous()}catch(e){}}
  if(tk!==mt)return;

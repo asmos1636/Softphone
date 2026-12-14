@@ -82,6 +82,11 @@ details summary{cursor:pointer;color:var(--acc);padding:10px 6px;list-style:none
 @keyframes rp{0%{opacity:.7;transform:scale(0)}100%{opacity:0;transform:scale(1.5)}}
 @keyframes bell{0%,100%{transform:rotate(0) scale(1.15)}25%{transform:rotate(-22deg) scale(1.15)}75%{transform:rotate(22deg) scale(1.15)}}
 .toast{position:absolute;left:16px;right:16px;top:44px;z-index:9;background:rgba(28,28,32,.92);color:#fff;border-radius:12px;padding:10px 14px;font-size:13px;animation:in .25s}
+.dtmf-panel{display:none;grid-template-columns:repeat(3,56px);gap:8px;justify-content:center;margin:0 auto 14px;padding:12px;background:var(--key);border:1px solid var(--line);border-radius:16px}
+.dtmf-panel.on{display:grid}
+.dtmf-panel button{height:48px;border:1px solid var(--line);border-radius:12px;background:var(--glass);color:var(--t);font:600 19px inherit;cursor:pointer}
+.dtmf-panel button:active{background:var(--acc);color:white}
+
 .sil{margin-top:26px;display:flex;align-items:center;gap:10px;padding:12px 24px;border-radius:30px;border:1px solid var(--line);background:var(--key);color:var(--t);font:inherit;font-weight:500;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.12);transition:.2s}
 .sil svg{width:20px;height:20px}.sil .sl{display:none}.sil.on .sl{display:inline}.sil:active{transform:scale(.96)}
 .sil.on{background:linear-gradient(135deg,#0a84ff,#6a5cff);color:#fff;border-color:transparent}
@@ -173,6 +178,7 @@ html.app .wb:hover{background:var(--line)}
 
  <div class="ov" id="call"><div class="av big" id="cav">А</div><h3 id="cname"></h3><p id="cst"></p>
   <div class="ctl" id="ctl"></div>
+  <div class="dtmf-panel" id="dtmf-panel" aria-label="Тональный набор" role="group"><button type="button" data-tone="1">1</button><button type="button" data-tone="2">2</button><button type="button" data-tone="3">3</button><button type="button" data-tone="4">4</button><button type="button" data-tone="5">5</button><button type="button" data-tone="6">6</button><button type="button" data-tone="7">7</button><button type="button" data-tone="8">8</button><button type="button" data-tone="9">9</button><button type="button" data-tone="*">*</button><button type="button" data-tone="0">0</button><button type="button" data-tone="#">#</button></div>
   <select class="devsel" aria-label="Устройство вывода во время разговора"><option value="">По умолчанию</option></select>
   <button class="go end" id="hang" aria-label="Завершить"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor" stroke="none"/></svg></button></div>
 
@@ -316,7 +322,7 @@ const startAudio=async pt=>{if(audioOn)return;audioOn=true;const previousMeter=s
   }
  }catch(e){audioOn=false;const why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||e.name||'ошибка аудиосистемы');$('#cst').textContent=why;toast(why+' · проверьте настройки аудио Windows')} };
 function showCall(n,inc){const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
-function finishUI(){clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#call').classList.remove('on');$('#inc').classList.remove('on');$$('.c').forEach(c=>c.classList.remove('on'))}
+function finishUI(){clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#dtmf-panel').classList.remove('on');$('#call').classList.remove('on');$('#inc').classList.remove('on');$('.c').forEach(c=>c.classList.remove('on'))}
 startCall=function(n){showCall(n,false);phone.call(n)};
 $('#hang').onclick=()=>{phone.hangup()};
 phone.onRtp(({pt,data})=>PhoneAudio.push(data,pt));
@@ -324,6 +330,7 @@ phone.onCallState(d=>{
  if(d.s==='hold'){callButtons[1].classList.toggle('on',!!d.held);callButtons[1].lastChild.textContent=d.held?'Возобновить':'Удержание';PhoneAudio.setMute(!!d.held||callButtons[0].classList.contains('on'));toast(d.held?'Звонок на удержании':'Звонок возобновлён')}
  else if(d.s==='hold-error')toast('Не удалось изменить удержание: '+(d.reason||''));
  else if(d.s==='transfer')toast(d.status==='completed'?'Перевод выполнен':d.status==='accepted'?'Запрос перевода принят':d.status==='progress'?'Перевод: '+(d.reason||'выполняется'):'Ошибка перевода: '+(d.reason||''));
+ else if(d.s==='dtmf'&&d.status==='failed')toast('Не удалось отправить DTMF '+d.digit+': '+(d.reason||''));
  if(d.s==='ringing'){$('#cst').textContent='Вызов…';
   if(d.early){PhoneAudio.stopRing();startAudio(d.pt)}else if(!ringbackOn){ringbackOn=true;PhoneAudio.ringback(A().out)}}
  else if(d.s==='answered'){ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
@@ -344,7 +351,9 @@ const callButtons=$$('#ctl .c');
 callButtons[0].addEventListener('click',()=>setTimeout(()=>PhoneAudio.setMute(callButtons[0].classList.contains('on')||callButtons[1].classList.contains('on')),0));
 callButtons[1].addEventListener('click',e=>{e.stopPropagation();phone.toggleHold() },true);
 callButtons[3].addEventListener('click',e=>{e.stopPropagation();const n=prompt('Перевести звонок на номер:');if(n&&n.trim())phone.transfer(n.trim())},true);
-[callButtons[2],callButtons[4],callButtons[5]].forEach(b=>{b.style.opacity='.35';b.title='Пока не реализовано';b.addEventListener('click',e=>e.stopPropagation(),true)});
+callButtons[2].addEventListener('click',e=>{e.stopPropagation();$('#dtmf-panel').classList.toggle('on')},true);
+$('#dtmf-panel').addEventListener('click',e=>{const b=e.target.closest('button[data-tone]');if(!b)return;phone.sendDtmf(b.dataset.tone)});
+[callButtons[4],callButtons[5]].forEach(b=>{b.style.opacity='.35';b.title='Пока не реализовано';b.addEventListener('click',e=>e.stopPropagation(),true)});
 // ---- настройки: учётная запись ----
 const ai=$$('#s-acc>.card input'),adv=$$('#s-acc details input'),ts=$('#s-acc details select');
 [ai[0].value,ai[1].value,ai[2].value,ai[3].value]=[S.account.server,S.account.domain,S.account.user,S.account.password];adv[0].value=S.account.expires;adv[1].value=S.account.keepalive;

@@ -64,6 +64,14 @@ function init() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // Capture Electron startup failures that otherwise leave the renderer in demo mode.
+  win.webContents.on('did-finish-load', async () => {
+    try {
+      const bridge = await win.webContents.executeJavaScript("typeof window.phone");
+      audioDiagnostic({ event: 'renderer-ready', phoneBridge: bridge, url: win.webContents.getURL() });
+    } catch (error) {
+      audioDiagnostic({ event: 'renderer-ready-check-failed', message: error && error.message || String(error) });
+    }
+  });
   win.webContents.on('preload-error', (_event, preloadPath, error) => {
     audioDiagnostic({ event: 'preload-error', preloadPath, message: error && (error.stack || error.message) || String(error) });
   });

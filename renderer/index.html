@@ -56,6 +56,7 @@ input[type=range]{accent-color:var(--acc);flex:1}
 .pb{border:0;background:var(--acc);color:#fff;border-radius:8px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer}
 .rt{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}.rt:last-child{border:0}.rt .r{width:18px;height:18px;border-radius:50%;border:2px solid var(--line)}.rt.on .r{border:5px solid var(--acc)}.rt span{flex:1}
 details summary{cursor:pointer;color:var(--acc);padding:10px 6px;list-style:none}
+.rec-indicator{display:none;align-items:center;justify-content:center;gap:7px;color:var(--bad);font-size:12px;font-weight:700;letter-spacing:.5px;margin:8px 0}.rec-indicator.on{display:flex}.rec-indicator i{width:8px;height:8px;border-radius:50%;background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .status{display:flex;align-items:center;gap:8px;padding:10px 14px;background:rgba(48,199,89,.15);border-radius:12px;margin-bottom:14px;color:var(--ok);font-weight:500}
 .ov{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;align-items:center;padding:60px 24px 30px;background:var(--glass);backdrop-filter:blur(50px) saturate(1.8);-webkit-backdrop-filter:blur(50px) saturate(1.8)}.ov.on{display:flex;animation:in .3s}
 .big{width:104px;height:104px;font-size:40px;margin-bottom:16px}
@@ -169,6 +170,9 @@ html.app .wb:hover{background:var(--line)}
     <div class="f"><label>Сворачивать в трей</label><div class="tg on" data-pref="minimizeToTray"></div></div>
     <div class="f"><label>Окно поверх остальных при звонке</label><div class="tg on" data-pref="alwaysOnTop"></div></div>
     <div class="f"><label>Не беспокоить</label><div class="tg" id="dndtg"></div></div>
+    <div class="f"><label>Автоматическая запись разговоров</label><div class="tg" id="recording-toggle"></div></div>
+    <div class="f"><label>Папка записей</label><span id="recording-folder" style="font-size:11px;color:var(--t2);flex:1;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Документы\\Softphone Recordings</span><button class="pb" id="recording-folder-btn">Выбрать</button></div>
+    <div class="f"><label>Формат</label><span style="font-size:12px;color:var(--t2)">WAV · стерео · 8 кГц</span></div>
     <div class="f"><label>Обновления</label><span id="update-status" style="font-size:11px;color:var(--t2);flex:1;text-align:right">Автопроверка при запуске</span><button class="pb" id="check-updates">Проверить</button></div>
    </div>
   </div>
@@ -176,7 +180,7 @@ html.app .wb:hover{background:var(--line)}
 
  <nav class="tabs" id="tabs"></nav>
 
- <div class="ov" id="call"><div class="av big" id="cav">А</div><h3 id="cname"></h3><p id="cst"></p>
+ <div class="ov" id="call"><div class="av big" id="cav">А</div><h3 id="cname"></h3><p id="cst"></p><div class="rec-indicator" id="rec-indicator"><i></i> REC · ЗАПИСЬ</div>
   <div class="ctl" id="ctl"></div>
   <div class="dtmf-panel" id="dtmf-panel" aria-label="Тональный набор" role="group"><button type="button" data-tone="1">1</button><button type="button" data-tone="2">2</button><button type="button" data-tone="3">3</button><button type="button" data-tone="4">4</button><button type="button" data-tone="5">5</button><button type="button" data-tone="6">6</button><button type="button" data-tone="7">7</button><button type="button" data-tone="8">8</button><button type="button" data-tone="9">9</button><button type="button" data-tone="*">*</button><button type="button" data-tone="0">0</button><button type="button" data-tone="#">#</button></div>
   <select class="devsel" aria-label="Устройство вывода во время разговора"><option value="">По умолчанию</option></select>
@@ -243,6 +247,16 @@ if(window.phone){(async()=>{
 document.documentElement.classList.add('app');
 const w=$$('.wb');w[0].onclick=()=>phone.minimize();w[1].onclick=()=>phone.hide();
 const S=await phone.getSettings(),A=()=>S.audio;
+S.recording=S.recording||{enabled:false,directory:''};
+let recordingActive=false;
+const recToggle=$('#recording-toggle'),recFolder=$('#recording-folder');
+function paintRecordingSettings(){recToggle.classList.toggle('on',!!S.recording.enabled);recFolder.textContent=S.recording.directory||'Документы\\Softphone Recordings';}
+paintRecordingSettings();
+recToggle.onclick=()=>{S.recording.enabled=!S.recording.enabled;paintRecordingSettings();phone.setSettings({recording:S.recording});};
+$('#recording-folder-btn').onclick=async()=>{try{const p=await phone.chooseRecordingFolder();if(p){S.recording.directory=p;paintRecordingSettings();phone.setSettings({recording:S.recording});}}catch(e){toast('Не удалось выбрать папку записей')}};
+function beginRecording(){if(!S.recording.enabled||recordingActive)return;recordingActive=true;PhoneAudio.startRecording();phone.recordingStart({number:$('#inc').dataset.n||$('#cname').textContent||'call'});$('#rec-indicator').classList.add('on');}
+function endRecording(){if(!recordingActive)return;recordingActive=false;PhoneAudio.stopRecording();phone.recordingStop();$('#rec-indicator').classList.remove('on');}
+phone.onRecordingError(d=>{endRecording();toast('Ошибка записи: '+(d.message||'неизвестная ошибка'));});
 S.general=S.general||{theme:'auto',startWithWindows:true,minimizeToTray:true,alwaysOnTop:true};
 const G=()=>S.general,themeButtons=$$('#theme button');
 const updateStatus=$('#update-status'),updateButton=$('#check-updates');
@@ -315,14 +329,14 @@ renderLog();drawCon('');
 // ---- звонки ----
 const startAudio=async pt=>{if(audioOn)return;audioOn=true;const previousMeter=stopMeter;stopMeter=null;if(previousMeter){try{await previousMeter()}catch(e){}}
  try{
-  const result=await PhoneAudio.start({pt,mic:A().mic,out:A().out,noise:A().noise,echo:A().echo,agc:A().agc,onPacket:u=>phone.rtpSend(u)});
+  const result=await PhoneAudio.start({pt,mic:A().mic,out:A().out,noise:A().noise,echo:A().echo,agc:A().agc,onPacket:u=>phone.rtpSend(u),onRecordingChunk:u=>phone.recordingChunk(u)});
   if(result&&!result.micAvailable){
    const e=result.micError||{},why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||'Микрофон недоступен');
    $('#cst').textContent=why;toast(why+' · входящий звук звонка продолжит работать');
   }
  }catch(e){audioOn=false;const why=({NotAllowedError:'Windows запретила доступ к микрофону',PermissionDeniedError:'Нет разрешения на микрофон',NotFoundError:'Микрофон не найден',NotReadableError:'Микрофон занят другим приложением',OverconstrainedError:'Выбранный микрофон недоступен',SecurityError:'Браузер заблокировал доступ к микрофону'}[e.name]||e.message||e.name||'ошибка аудиосистемы');$('#cst').textContent=why;toast(why+' · проверьте настройки аудио Windows')} };
 function showCall(n,inc){const nm=names[n]||name(n);$('#cname').textContent=nm;$('#cav').textContent=(nm||'?')[0];$('#cst').textContent=inc?'Соединение…':'Вызов…';$('#call').classList.add('on');clearInterval(tm);sec=0}
-function finishUI(){clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#dtmf-panel').classList.remove('on');$('#call').classList.remove('on');$('#inc').classList.remove('on');$('.c').forEach(c=>c.classList.remove('on'))}
+function finishUI(){endRecording();clearInterval(tm);PhoneAudio.stop();audioOn=false;ringbackOn=false;PhoneAudio.stopRing();callButtons[1].lastChild.textContent='Удержание';$('#dtmf-panel').classList.remove('on');$('#call').classList.remove('on');$('#inc').classList.remove('on');$('.c').forEach(c=>c.classList.remove('on'))}
 startCall=function(n){showCall(n,false);phone.call(n)};
 $('#hang').onclick=()=>{phone.hangup()};
 phone.onRtp(({pt,data})=>PhoneAudio.push(data,pt));
@@ -333,8 +347,8 @@ phone.onCallState(d=>{
  else if(d.s==='dtmf'&&d.status==='failed')toast('Не удалось отправить DTMF '+d.digit+': '+(d.reason||''));
  if(d.s==='ringing'){$('#cst').textContent='Вызов…';
   if(d.early){PhoneAudio.stopRing();startAudio(d.pt)}else if(!ringbackOn){ringbackOn=true;PhoneAudio.ringback(A().out)}}
- else if(d.s==='answered'){ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
- else if(d.s==='ended'){addLog(d);clearInterval(tm);
+ else if(d.s==='answered'){ringbackOn=false;PhoneAudio.stopRing();startAudio(d.pt).then(beginRecording);sec=0;clearInterval(tm);$('#cst').textContent='00:00';tm=setInterval(()=>{sec++;$('#cst').textContent=mm(sec)},1000)}
+ else if(d.s==='ended'){endRecording();addLog(d);clearInterval(tm);
   // Не закрываем аудиоконтекст сразу: иначе сигнал отбоя обрывается.
   PhoneAudio.stop();audioOn=false;ringbackOn=false;
   if(d.dir==='out'&&!d.answered&&$('#call').classList.contains('on'))$('#cst').textContent=d.reason;

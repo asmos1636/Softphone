@@ -89,6 +89,7 @@ function init() {
   engine.on('hold', d => { st.callState = d.held === false ? 'call' : 'hold'; updateTray(); send('call:state', { s: 'hold', ...d }); });
   engine.on('hold-error', d => send('call:state', { s: 'hold-error', ...d }));
   engine.on('transfer', d => { st.callState = 'transfer'; updateTray(); send('call:state', { s: 'transfer', ...d }); });
+  engine.on('dtmf', d => send('call:state', { s: 'dtmf', ...d }));
   engine.on('ended', d => {
     st.inCall = false; st.callState = 'idle'; updateTray();
     if (d.missed) {
@@ -216,6 +217,7 @@ ipcMain.on('call:decline', () => engine.decline());
 ipcMain.on('call:hangup', () => engine.hangup());
 ipcMain.on('call:hold', () => engine.toggleHold());
 ipcMain.on('call:transfer', (_, n) => engine.transfer(String(n || '')));
+ipcMain.on('call:dtmf', (_, digit) => engine.sendDtmf(String(digit || '')));
 ipcMain.on('rtp:send', (_, u8) => engine.sendRtp(Buffer.from(u8)));
 ipcMain.handle('ringtone:choose', async () => {
   const result = await dialog.showOpenDialog(win, {

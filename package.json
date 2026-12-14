@@ -1,49 +1,17 @@
 {
   "name": "softphone",
-  "version": "0.2.19",
+  "version": "0.2.20",
   "description": "SIP-телефон для АТС Eltex",
   "main": "main.js",
-  "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder",
-    "test": "node test/smoke.js"
-  },
-  "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
-  },
+  "scripts": {"start": "electron .", "dist": "electron-builder", "test": "node test/smoke.js"},
+  "devDependencies": {"electron": "^33.0.0", "electron-builder": "^25.0.0"},
   "build": {
-    "appId": "ru.uuppo.softphone",
-    "productName": "Softphone",
-    "files": [
-      "main.js",
-      "preload.js",
-      "settings.js",
-      "engine/**",
-      "renderer/**",
-      "build/*.png"
-    ],
-    "win": {
-      "target": "nsis",
-      "icon": "build/icon.ico",
-      "signAndEditExecutable": false
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "perMachine": false
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "asmos1636",
-        "repo": "Softphone",
-        "releaseType": "release"
-      }
-    ],
+    "appId": "ru.uuppo.softphone", "productName": "Softphone",
+    "files": ["main.js", "preload.js", "settings.js", "engine/**", "renderer/**", "build/*.png"],
+    "win": {"target": "nsis", "icon": "build/icon.ico", "signAndEditExecutable": false},
+    "nsis": {"oneClick": false, "allowToChangeInstallationDirectory": true, "perMachine": false},
+    "publish": [{"provider": "github", "owner": "asmos1636", "repo": "Softphone", "releaseType": "release"}],
     "afterPack": "./scripts/restore-electron.js"
   },
-  "dependencies": {
-    "electron-updater": "^6.3.9"
-  }
+  "dependencies": {"electron-updater": "^6.3.9"}
 }

@@ -10,7 +10,31 @@
 --t:#1c1c1e;--t2:#6e6e73;--glass:rgba(255,255,255,.58);--glass2:rgba(255,255,255,.5);--line:rgba(60,60,67,.14);--key:rgba(255,255,255,.7);--acc:#0a84ff;--ok:#30c759;--bad:#ff453a;
 --bg:linear-gradient(135deg,#dbe9ff,#f3e3ff 55%,#ffe8d9);--b1:#8ec5ff;--b2:#d6a8ff;--b3:#ffc9a3}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--t:#f5f5f7;--t2:#98989f;--glass:rgba(40,40,48,.55);--glass2:rgba(60,60,70,.45);--line:rgba(255,255,255,.12);--key:rgba(255,255,255,.1);--bg:linear-gradient(135deg,#0b1020,#1a1030 55%,#2a1620);--b1:#1f4fd8;--b2:#7a2bd6;--b3:#d6563a}}
-:root[data-theme="dark"]{--t:#f5f5f7;--t2:#98989f;--glass:rgba(40,40,48,.55);--glass2:rgba(60,60,70,.45);--line:rgba(255,255,255,.12);--key:rgba(255,255,255,.1);--bg:linear-gradient(135deg,#0b1020,#1a1030 55%,#2a1620);--b1:#1f4fd8;--b2:#7a2bd6;--b3:#d6563a}
+:root{--card-radius:14px;--key-radius:50%;--panel-shadow:0 12px 32px rgba(0,0,0,.18);--key-shadow:0 3px 10px rgba(0,0,0,.12)}
+:root[data-theme="dark"]{--t:#f5f7fb;--t2:#a4adbd;--glass:rgba(22,29,42,.94);--glass2:rgba(31,41,57,.92);--line:rgba(185,205,235,.16);--key:rgba(255,255,255,.075);--acc:#4b9cff;--ok:#32d583;--bad:#ff5b67;--bg:linear-gradient(145deg,#101827,#17243a 58%,#20263a);--b1:#254b82;--b2:#4c3978;--b3:#735044;--card-radius:14px;--key-radius:18px}
+:root[data-theme="neon"]{--t:#f4f4ff;--t2:#a9a5c9;--glass:rgba(13,10,31,.96);--glass2:rgba(23,16,48,.94);--line:rgba(0,229,255,.34);--key:rgba(18,26,57,.9);--acc:#00e5ff;--ok:#32f5a4;--bad:#ff397d;--bg:linear-gradient(135deg,#080817,#170b32 58%,#240d35);--b1:#063d68;--b2:#6d1c9b;--b3:#a51b6d;--card-radius:12px;--key-radius:14px;--panel-shadow:0 0 24px rgba(0,229,255,.12)}
+:root[data-theme="aqua"]{--t:#eaffff;--t2:#9cc9ce;--glass:rgba(5,48,57,.96);--glass2:rgba(8,67,75,.94);--line:rgba(83,230,220,.25);--key:rgba(15,102,111,.72);--acc:#40e0d0;--ok:#65e6a8;--bad:#ff6478;--bg:linear-gradient(145deg,#042b36,#07505a 58%,#063b50);--b1:#087d89;--b2:#08716e;--b3:#17658a;--card-radius:18px;--key-radius:16px}
+:root[data-theme="forest"]{--t:#eff8ed;--t2:#a9c1a6;--glass:rgba(17,42,29,.96);--glass2:rgba(25,57,38,.94);--line:rgba(164,218,156,.2);--key:rgba(53,91,57,.68);--acc:#9bd36a;--ok:#6ee7a0;--bad:#ff7770;--bg:linear-gradient(145deg,#102b20,#1b422c 58%,#293c2b);--b1:#315f3c;--b2:#456b3d;--b3:#6b6940;--card-radius:16px;--key-radius:18px}
+:root[data-theme="sunset"]{--t:#fff3ee;--t2:#d9aaa9;--glass:rgba(58,25,43,.96);--glass2:rgba(83,35,55,.94);--line:rgba(255,190,166,.22);--key:rgba(126,56,70,.65);--acc:#ffad75;--ok:#69dfa0;--bad:#ff6471;--bg:linear-gradient(145deg,#381d3d,#702e4c 55%,#a94e45);--b1:#a94462;--b2:#c45c58;--b3:#e38b52;--card-radius:18px;--key-radius:20px}
+:root[data-theme="cyberpunk"]{--t:#fff4ff;--t2:#c6a9d2;--glass:rgba(19,8,29,.97);--glass2:rgba(34,10,48,.95);--line:rgba(255,43,214,.34);--key:rgba(65,17,76,.76);--acc:#ff2bd6;--ok:#b7ff3c;--bad:#ff4d6d;--bg:linear-gradient(135deg,#10071d,#270b37 55%,#120c2d);--b1:#4a126b;--b2:#8b145d;--b3:#1d397c;--card-radius:10px;--key-radius:12px;--panel-shadow:0 0 28px rgba(255,43,214,.13)}
+:root[data-theme="minimal"]{--t:#f0f2f5;--t2:#9ba3ae;--glass:rgba(29,34,41,.98);--glass2:rgba(39,45,54,.96);--line:rgba(220,230,240,.12);--key:rgba(255,255,255,.055);--acc:#aab8ca;--ok:#8bd5a8;--bad:#e58b8b;--bg:linear-gradient(145deg,#20262e,#303741 60%,#242b34);--b1:#4a5664;--b2:#515967;--b3:#62616a;--card-radius:8px;--key-radius:10px;--panel-shadow:none;--key-shadow:none}
+:root[data-theme="beige"]{--t:#40372d;--t2:#887967;--glass:rgba(250,242,226,.97);--glass2:rgba(239,226,204,.96);--line:rgba(111,86,57,.2);--key:rgba(255,250,239,.88);--acc:#9a7045;--ok:#39845a;--bad:#c6534b;--bg:linear-gradient(145deg,#ead8b8,#f5e9d2 55%,#d9c4a4);--b1:#d3b58a;--b2:#bda17e;--b3:#e0c49c;--card-radius:16px;--key-radius:18px;--panel-shadow:0 12px 30px rgba(83,61,36,.12);--key-shadow:0 2px 8px rgba(83,61,36,.1)}
+:root[data-theme] .win{box-shadow:var(--panel-shadow)}
+:root[data-theme] .card{border-radius:var(--card-radius)}
+:root[data-theme] .k,:root[data-theme] .c i,:root[data-theme] .dtmf-panel button{border-radius:var(--key-radius);box-shadow:var(--key-shadow)}
+:root[data-theme] .status{color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}
+:root[data-theme] .ring .big{animation-name:theme-pulse}
+@keyframes theme-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 55%,transparent)}100%{box-shadow:0 0 0 30px transparent}}
+:root[data-theme="minimal"] .blob{opacity:.18}
+:root[data-theme="beige"] .dot{box-shadow:0 0 7px color-mix(in srgb,var(--ok) 65%,transparent)}
+.theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.theme-option{display:flex;align-items:center;gap:9px;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--key);color:var(--t);font:inherit;text-align:left;cursor:pointer;transition:border-color .18s,background .18s,transform .18s}
+.theme-option:hover{transform:translateY(-1px);background:var(--glass2)}
+.theme-option.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 4px 16px color-mix(in srgb,var(--acc) 18%,transparent)}
+.theme-swatch{width:28px;height:28px;flex:none;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:var(--swatch)}
+.theme-name{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-option small{display:block;color:var(--t2);font-size:10px;font-weight:400}
+
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--t);font:14px/1.4 "Segoe UI Variable","Segoe UI",system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 12px;position:relative;overflow-x:hidden}
@@ -164,7 +188,16 @@ html.app .wb:hover{background:var(--line)}
   </div>
   <div class="sec" id="s-gen">
    <div class="cap">Оформление</div>
-   <div class="seg" id="theme"><button class="on" data-t="auto">Авто</button><button data-t="light">Светлая</button><button data-t="dark">Тёмная</button></div>
+   <div class="theme-grid" id="theme" aria-label="Выбор оформления">
+    <button class="theme-option" type="button" data-t="dark"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#101827,#4b9cff)"></span><span class="theme-name">Dark<small>Графитовый</small></span></button>
+    <button class="theme-option" type="button" data-t="neon"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#080817,#00e5ff 75%,#a51b6d)"></span><span class="theme-name">Neon<small>Неоновый</small></span></button>
+    <button class="theme-option" type="button" data-t="aqua"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#042b36,#40e0d0)"></span><span class="theme-name">Aqua<small>Морской</small></span></button>
+    <button class="theme-option" type="button" data-t="forest"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#102b20,#9bd36a)"></span><span class="theme-name">Forest<small>Природный</small></span></button>
+    <button class="theme-option" type="button" data-t="sunset"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#381d3d,#e38b52)"></span><span class="theme-name">Sunset<small>Закат</small></span></button>
+    <button class="theme-option" type="button" data-t="cyberpunk"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#10071d,#ff2bd6)"></span><span class="theme-name">Cyberpunk<small>Футуристический</small></span></button>
+    <button class="theme-option" type="button" data-t="minimal"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#20262e,#aab8ca)"></span><span class="theme-name">Minimal<small>Минимализм</small></span></button>
+    <button class="theme-option" type="button" data-t="beige"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#ead8b8,#9a7045)"></span><span class="theme-name">Beige<small>Тёплый</small></span></button>
+   </div>
    <div class="card">
     <div class="f"><label>Запускать вместе с Windows</label><div class="tg on" data-pref="startWithWindows"></div></div>
     <div class="f"><label>Сворачивать в трей</label><div class="tg on" data-pref="minimizeToTray"></div></div>
@@ -268,8 +301,9 @@ function paintUpdate(d){
  updateButton.onclick=()=>d.status==='downloaded'?phone.installUpdate():phone.checkUpdates().then(paintUpdate);
 }
 phone.onUpdateStatus(paintUpdate);phone.getUpdateStatus().then(paintUpdate);
-const applyTheme=t=>{if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.dataset.theme=t;themeButtons.forEach(b=>b.classList.toggle('on',b.dataset.t===t))};
-applyTheme(G().theme||'auto');
+const availableThemes=['dark','neon','aqua','forest','sunset','cyberpunk','minimal','beige'];
+const applyTheme=t=>{const selected=availableThemes.includes(t)?t:'dark';document.documentElement.dataset.theme=selected;themeButtons.forEach(b=>b.classList.toggle('on',b.dataset.t===selected));return selected};
+G().theme=applyTheme(G().theme);
 $('#theme').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;G().theme=t;applyTheme(t);phone.setSettings({general:G()})};
 $$('#s-gen .tg[data-pref]').forEach(b=>{const k=b.dataset.pref;b.classList.toggle('on',!!G()[k]);b.onclick=()=>{G()[k]=!G()[k];b.classList.toggle('on',!!G()[k]);phone.setSettings({general:G()})}});
 let reg=S.reg,audioOn=false,ringbackOn=false,pendingPt=8,mt=0,stopMeter=null;const names={};

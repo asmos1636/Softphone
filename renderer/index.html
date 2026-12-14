@@ -410,6 +410,7 @@ function startCall(n){$('#cname').textContent=name(n);$('#cav').textContent=name
 $('#hang').onclick=()=>{clearInterval(tm);$('#call').classList.remove('on');Array.from(document.getElementsByClassName('c')).forEach(c=>c.classList.remove('on'))};
 const st={dnd:false,mute:false};
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;$('#win').appendChild(d);setTimeout(()=>d.remove(),2600)}
+window.addEventListener('phone-audio-error',e=>toast('Ошибка воспроизведения: '+(e.detail||'проверьте устройство вывода')));
 function setDnd(v){st.dnd=v;$('#dnd').classList.toggle('on',v);$('#dndtg').classList.toggle('on',v);$('#sdot').style.background=v?'#ff9f0a':'';$('#sdot').style.boxShadow=v?'0 0 8px #ff9f0a':'';$('#stx').textContent=v?'не беспокоить':'на связи'}
 $('#dnd').onclick=()=>setDnd(!st.dnd);
 $('#dndtg').onclick=()=>setDnd(!st.dnd);

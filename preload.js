@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const on = (ch, cb) => ipcRenderer.on(ch, (_, d) => cb(d));
+ipcRenderer.send('audio:diagnostic', { event: 'preload-start', file: __filename });
 contextBridge.exposeInMainWorld('phone', {
   minimize: () => ipcRenderer.send('win:minimize'),
   audioDiagnostic: data => ipcRenderer.send('audio:diagnostic', data),
@@ -35,3 +36,4 @@ contextBridge.exposeInMainWorld('phone', {
   onSetMute: cb => on('set-mute', cb),
   onTrayNavigate: cb => on('tray:navigate', cb),
 });
+ipcRenderer.send('audio:diagnostic', { event: 'preload-bridge-exposed' });

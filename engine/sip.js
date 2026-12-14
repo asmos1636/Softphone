@@ -157,6 +157,7 @@ class Sip extends EventEmitter {
       if ((r.status === 401 || r.status === 407) && !tx.authTried) {
         const prx = r.status === 407, ch = parseAuth((r.h[prx ? 'proxy-authenticate' : 'www-authenticate'] || [''])[0]);
         const auth = `${prx ? 'Proxy-Authorization' : 'Authorization'}: ${digest('INFO', c.remoteTarget, ch, this.cfg.login, this.cfg.password)}`;
+        c.dtmf = null;
         return this.sendDtmf(tx.digit, auth, true);
       }
       c.dtmf = null;
@@ -353,7 +354,7 @@ class Sip extends EventEmitter {
   }
   endCall(reason, missed = false) {
     const c = this.call; if (!c) return;
-    clearTimeout(c.to); if (c.reinvite) clearTimeout(c.reinvite.to); if (c.transfer) clearTimeout(c.transfer.to); this.call = null; this.ghost = c.dir === 'out' && !c.answered ? c : null;
+    clearTimeout(c.to); if (c.reinvite) clearTimeout(c.reinvite.to); if (c.transfer) clearTimeout(c.transfer.to); if (c.dtmf) clearTimeout(c.dtmf.to); this.call = null; this.ghost = c.dir === 'out' && !c.answered ? c : null;
     this.emit('ended', { reason, missed, dir: c.dir, number: c.number, answered: !!c.answered });
   }
 

@@ -232,6 +232,15 @@ html.app .wb:hover{background:var(--line)}
    </div>
   </div>
   <div class="sec" id="s-gen">
+   <div class="cap">Справочник Eltex SMG-3016</div>
+   <div class="card">
+    <div class="f"><label>Использовать справочник</label><div class="tg" id="smg-enabled"></div></div>
+    <div class="f"><label>IP компьютера телефониста</label><input id="smg-host" placeholder="192.168.1.10" autocomplete="off"></div>
+    <div class="f"><label>Порт</label><input id="smg-port" type="number" min="1" max="65535" value="8083"></div>
+    <div class="f"><label>Логин API</label><input id="smg-login" autocomplete="username"></div>
+    <div class="f"><label>Пароль API</label><input id="smg-password" type="password" placeholder="Пароль службы" autocomplete="new-password"></div>
+    <div class="f"><span id="smg-status" style="font-size:11px;color:var(--t2);flex:1">Не настроено</span><button class="pb" id="smg-test">Проверить</button><button class="pb" id="smg-refresh">Обновить</button></div>
+   </div>
    <div class="cap">Оформление</div>
    <div class="theme-grid" id="theme" aria-label="Выбор оформления">
     <button class="theme-option" type="button" data-t="dark"><span class="theme-swatch" style="--swatch:linear-gradient(135deg,#101827,#4b9cff)"></span><span class="theme-name">Dark<small>Графитовый</small></span></button>
@@ -283,7 +292,7 @@ $('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)r
 phone.onTrayNavigate(section=>{const key=section==='settings'||section==='set'?'set':section==='log'?'log':null;if(!key)return;activateTab(key);});
 const L={1:'',2:'АБВГ',3:'ДЕЖЗ',4:'ИЙКЛ',5:'МНОП',6:'РСТУ',7:'ФХЦЧ',8:'ШЩЪЫ',9:'ЬЭЮЯ',0:'+','*':'','#':''};
 $('#pad').innerHTML=['1','2','3','4','5','6','7','8','9','*','0','#'].map(d=>`<button class="k" data-d="${d}">${d}<small>${L[d]}</small></button>`).join('');
-const people=[['Иван Петров','101'],['Мария Соколова','102'],['Бухгалтерия','210'],['Приёмная','100'],['Сергей Орлов','158'],['Анна Бальжиева','231']];
+let people=[['Иван Петров','101'],['Мария Соколова','102'],['Бухгалтерия','210'],['Приёмная','100'],['Сергей Орлов','158'],['Анна Бальжиева','231']];
 const name=n=>(people.find(p=>p[1]===n)||[n])[0];
 let buf='';const draw=()=>{$('#num').textContent=buf;$('#hint').textContent=buf?(people.find(p=>p[1]===buf)?.[0]||''):'Введите номер'};draw();
 $('#pad').onclick=e=>{const k=e.target.closest('.k');if(k){buf+=k.dataset.d;draw()}};
@@ -335,6 +344,20 @@ $('#recording-folder-btn').onclick=async()=>{try{const p=await phone.chooseRecor
 function beginRecording(){if(!S.recording.enabled||recordingActive||!callAnswered||!audioOn)return;recordingActive=true;PhoneAudio.startRecording();phone.recordingStart({number:activeCallNumber||'call'});$('#rec-indicator').classList.add('on');}
 function endRecording(){if(!recordingActive)return;recordingActive=false;PhoneAudio.stopRecording();phone.recordingStop();$('#rec-indicator').classList.remove('on');}
 phone.onRecordingError(d=>{endRecording();toast('Ошибка записи: '+(d.message||'неизвестная ошибка'));});
+
+S.smg=S.smg||{enabled:false,host:'',port:8083,login:'kross',password:''};
+const smgEnabled=$('#smg-enabled'),smgHost=$('#smg-host'),smgPort=$('#smg-port'),smgLogin=$('#smg-login'),smgPassword=$('#smg-password'),smgStatus=$('#smg-status');
+function paintSmg(){smgEnabled.classList.toggle('on',!!S.smg.enabled);smgHost.value=S.smg.host||'';smgPort.value=S.smg.port||8083;smgLogin.value=S.smg.login||'kross';smgPassword.value=S.smg.password||'';}
+function saveSmg(){S.smg={...S.smg,enabled:smgEnabled.classList.contains('on'),host:smgHost.value.trim(),port:Math.max(1,Math.min(65535,+smgPort.value||8083)),login:smgLogin.value.trim(),password:smgPassword.value};phone.setSettings({smg:S.smg});}
+paintSmg();
+smgEnabled.onclick=()=>{smgEnabled.classList.toggle('on');saveSmg();if(S.smg.enabled)refreshSmgContacts()};
+[smgHost,smgPort,smgLogin,smgPassword].forEach(input=>input.addEventListener('change',saveSmg));
+async function testSmg(){saveSmg();smgStatus.textContent='Проверяем подключение…';const result=await phone.testSmgConnection();smgStatus.textContent=result.ok?result.message:'Ошибка: '+result.message;smgStatus.style.color=result.ok?'var(--ok)':'var(--bad)';return result.ok;}
+async function refreshSmgContacts(){saveSmg();if(!S.smg.enabled){smgStatus.textContent='Справочник выключен';return;}smgStatus.textContent='Загружаем контакты…';try{const result=await phone.getSmgContacts();const rows=result.contacts||[];if(rows.length){people=rows.map(x=>[x.name||x.number,x.number]);for(const x of rows)names[x.number]=x.name||x.number;drawCon($('#q').value);draw();renderLog();}smgStatus.textContent=result.error?'Кэш: '+rows.length+' · '+result.error:(result.cached?'Кэш контактов: ':'Загружено контактов: ')+rows.length+(result.updatedAt?' · '+new Date(result.updatedAt).toLocaleString('ru-RU'):'');smgStatus.style.color=result.error?'var(--bad)':'var(--ok)';}catch(e){smgStatus.textContent='Ошибка: '+e.message;smgStatus.style.color='var(--bad)';}}
+$('#smg-test').onclick=testSmg;
+$('#smg-refresh').onclick=refreshSmgContacts;
+if(S.smg.enabled)refreshSmgContacts();else smgStatus.textContent='Справочник выключен';
+
 S.general=S.general||{theme:'auto',startWithWindows:true,minimizeToTray:true,alwaysOnTop:true};
 const G=()=>S.general,themeButtons=$$('#theme button');
 const updateStatus=$('#update-status'),updateButton=$('#check-updates');
@@ -352,6 +375,7 @@ G().theme=applyTheme(G().theme);
 $('#theme').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=b.dataset.t;G().theme=t;applyTheme(t);phone.setSettings({general:G()})};
 $$('#s-gen .tg[data-pref]').forEach(b=>{const k=b.dataset.pref;b.classList.toggle('on',!!G()[k]);b.onclick=()=>{G()[k]=!G()[k];b.classList.toggle('on',!!G()[k]);phone.setSettings({general:G()})}});
 let reg=S.reg,audioOn=false,ringbackOn=false,pendingPt=8,mt=0,stopMeter=null;const names={};
+for(const p of people)names[p[1]]=p[0];
 // ---- статус линии ----
 function paintReg(){
  $('#line-id').textContent=S.account.user||'SIP';
@@ -441,7 +465,7 @@ phone.onCallState(d=>{
 // ---- входящий ----
 const ringNow=()=>A().customRingtone?PhoneAudio.ringFile(A().customRingtone,A().ring,A().ringVol):PhoneAudio.ring(A().ringtone,A().ring,A().ringVol);
 const os=silence;silence=function(v){os(v);if(v)PhoneAudio.stopRing();else if($('#inc').classList.contains('on'))ringNow()};
-phone.onIncoming(c=>{names[c.number]=c.name;$('#inc').dataset.callState='incoming';pendingPt=c.pt;$('#iname').textContent=c.name;$('#iav').textContent=(c.name||'?')[0];$('#inc').dataset.n=c.number;
+phone.onIncoming(c=>{const callerName=names[c.number]||c.name||c.number;names[c.number]=callerName;$('#inc').dataset.callState='incoming';pendingPt=c.pt;$('#iname').textContent=callerName;$('#iav').textContent=(callerName||'?')[0];$('#inc').dataset.n=c.number;
  silence(c.mute);$('#inc').classList.add('on');if(!c.mute)ringNow()});
 $('#acc').onclick=async()=>{const n=$('#inc').dataset.n;PhoneAudio.stopRing();$('#inc').classList.remove('on');showCall(n,true);await startAudio(pendingPt);phone.answer()};
 $('#dec').onclick=()=>{PhoneAudio.stopRing();$('#inc').classList.remove('on');phone.decline()};

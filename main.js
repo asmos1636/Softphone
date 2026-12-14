@@ -107,6 +107,64 @@ function init() {
   startEngine();
 }
 
+
+function smgBaseUrl(s = cfg.smg || {}) {
+  const host = String(s.host || '').trim();
+  if (!host) throw new Error('Укажите IP-адрес компьютера телефониста');
+  const port = Math.max(1, Math.min(65535, Number(s.port) || 8083));
+  const cleanHost = host.replace(/^https?:[/][/]/i, '').replace(/[/]$/, '');
+  return `http://${cleanHost.includes(':') && !cleanHost.startsWith('[') ? '[' + cleanHost + ']' : cleanHost}:${port}`;
+}
+async function smgRequest(pathname, authenticated = true) {
+  const s = cfg.smg || {}, base = smgBaseUrl(s);
+  const headers = { Accept: 'application/json' };
+  if (authenticated && s.login && s.password) headers.Authorization = 'Basic ' + Buffer.from(s.login + ':' + s.password).toString('base64');
+  const response = await fetch(base + pathname, { headers, signal: AbortSignal.timeout(10000) });
+  const raw = await response.text();
+  let body; try { body = raw ? JSON.parse(raw) : null; } catch (_) { body = raw; }
+  if (!response.ok) {
+    const detail = body && (body.message || body.error) || ('HTTP ' + response.status);
+    throw new Error(String(detail));
+  }
+  return body;
+}
+function normalizeSmgRows(body) {
+  if (Array.isArray(body)) return body;
+  if (!body || typeof body !== 'object') return [];
+  const rows = Array.isArray(body.abonents) ? body.abonents :
+    Array.isArray(body.payload) ? body.payload :
+    Array.isArray(body.data) ? body.data : [];
+  return rows.filter(x => x && typeof x === 'object').map(x => ({
+    number: String(x.number || x.phone || x.extension || '').trim(),
+    name: String(x.name_manual || x.name || x.display_name || x.full_name || '').trim(),
+    registered: x.registered === true || x.registered === 1 || x.registered === '1' || x.reg_state === 'Is active'
+  })).filter(x => x.number);
+}
+async function loadSmgContacts() {
+  const s = cfg.smg || {};
+  if (!s.enabled) return { contacts: s.cachedContacts || [], cached: true, disabled: true };
+  const all = []; let offset = 0; const pageSize = 500;
+  while (true) {
+    const body = await smgRequest('/api/v1/abonents?limit=' + pageSize + '&offset=' + offset);
+    if (body && typeof body === 'object' && body.ok === false) throw new Error(String(body.message || body.error || 'Служба вернула ошибку'));
+    if (body && !Array.isArray(body) && typeof body === 'object' && !['abonents', 'payload', 'data'].some(key => Array.isArray(body[key]))) throw new Error('Неизвестный формат ответа списка абонентов');
+    const rows = normalizeSmgRows(body);
+    all.push(...rows);
+    if (rows.length < pageSize || (body && Number.isFinite(Number(body.total)) && offset + rows.length >= Number(body.total))) break;
+    offset += pageSize;
+    if (offset > 100000) throw new Error('Слишком большой справочник абонентов');
+  }
+  cfg.smg.cachedContacts = all;
+  cfg.smg.lastUpdated = new Date().toISOString();
+  settings.save(cfg);
+  return { contacts: all, cached: false, updatedAt: cfg.smg.lastUpdated };
+}
+async function testSmgConnection() {
+  await smgRequest('/healthz', false);
+  await smgRequest('/api/v1/status', true);
+  return { ok: true, message: 'Связь установлена' };
+}
+
 function startEngine() {
   const a = cfg.account;
   if (!a.server || !a.domain || !a.user || !a.password) { engine.stop(); lastReg = { ok: false, reason: 'Укажите пароль в настройках' }; st.reg = false; updateTray(); win.webContents.send('reg', lastReg); return; }
@@ -270,7 +328,9 @@ ipcMain.handle('ringtone:choose', async () => {
   const filePath = result.filePaths[0];
   return { url: pathToFileURL(filePath).href, name: path.basename(filePath) };
 });
-ipcMain.handle('settings:get', () => ({ ...cfg, reg: lastReg, account: { ...cfg.account, password: cfg.account.password ? MASK : '' } }));
+ipcMain.handle('settings:get', () => ({ ...cfg, reg: lastReg, account: { ...cfg.account, password: cfg.account.password ? MASK : '' }, smg: { ...cfg.smg, password: cfg.smg && cfg.smg.password ? MASK : '' } }));
+ipcMain.handle('smg:test', async () => { try { return await testSmgConnection(); } catch (e) { return { ok: false, message: e.message }; } });
+ipcMain.handle('smg:contacts', async () => { try { return await loadSmgContacts(); } catch (e) { const cached = cfg.smg && cfg.smg.cachedContacts || []; if (cached.length) return { contacts: cached, cached: true, error: e.message }; throw e; } });
 ipcMain.handle('updates:status', () => updateState || { status: app.isPackaged ? 'idle' : 'dev' });
 ipcMain.handle('updates:check', async () => {
   if (!app.isPackaged) return { status: 'dev' };
@@ -287,6 +347,7 @@ ipcMain.handle('settings:set', (_, p) => {
   }
   if (p.audio) cfg.audio = { ...cfg.audio, ...p.audio };
   if (p.recording) cfg.recording = { ...cfg.recording, ...p.recording };
+  if (p.smg) { const next = { ...cfg.smg, ...p.smg }; if (p.smg.password === MASK) next.password = cfg.smg.password; cfg.smg = next; }
   if (p.general) {
     cfg.general = { ...cfg.general, ...p.general };
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });

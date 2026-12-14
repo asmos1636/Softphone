@@ -4,8 +4,6 @@ on:
   push:
     tags:
       - "v*"
-    branches:
-      - "v0.2.29"
 
 permissions:
   contents: write

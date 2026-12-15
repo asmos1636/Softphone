@@ -56,40 +56,11 @@ function init() {
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: !!cfg.general.startWithWindows, args: ['--hidden'] });
 
   const initialSize = themeWindowSize(cfg.general && cfg.general.theme);
-  const preloadPath = path.join(__dirname, 'preload.js');
-  audioDiagnostic({ event: 'preload-check', preloadPath, exists: fs.existsSync(preloadPath), electron: process.versions.electron, chrome: process.versions.chrome });
   win = new BrowserWindow({
     width: initialSize.width, height: initialSize.height, minWidth: initialSize.width, maxWidth: initialSize.width, minHeight: initialSize.height, maxHeight: initialSize.height,
     maximizable: false, fullscreenable: false, frame: false, show: false,
     backgroundColor: '#101426', icon: icon('icon.png'),   // непрозрачное окно: углы скругляет сама Windows 11
-    webPreferences: { preload: preloadPath, contextIsolation: true, nodeIntegration: false },
-  });
-  // Capture Electron startup failures before navigation begins.
-  win.webContents.on('did-finish-load', async () => {
-    try {
-      const bridge = await win.webContents.executeJavaScript("typeof window.phone");
-      audioDiagnostic({ event: 'renderer-ready', phoneBridge: bridge, url: win.webContents.getURL() });
-    } catch (error) {
-      audioDiagnostic({ event: 'renderer-ready-check-failed', message: error && error.message || String(error) });
-    }
-  });
-  win.webContents.on('preload-error', (_event, preloadPath, error) => {
-    audioDiagnostic({ event: 'preload-error', preloadPath, message: error && (error.stack || error.message) || String(error) });
-  });
-  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-    if (isMainFrame) audioDiagnostic({ event: 'renderer-load-failed', errorCode, errorDescription, validatedURL });
-  });
-  win.webContents.on('render-process-gone', (_event, details) => {
-    audioDiagnostic({ event: 'renderer-process-gone', details });
-  });
-  // Support both the details-object API (Electron 30+) and the legacy positional API.
-  win.webContents.on('console-message', (_event, detailsOrLevel, message, line, sourceId) => {
-    const details = detailsOrLevel && typeof detailsOrLevel === 'object'
-      ? detailsOrLevel
-      : { level: detailsOrLevel, message, lineNumber: line, sourceId };
-    if (details && Number(details.level) >= 2) {
-      audioDiagnostic({ event: 'renderer-console-error', message: details.message, line: details.lineNumber, source: details.sourceId, level: details.level });
-    }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.webContents.on('preload-error', (event, preloadPath, error) => {
     audioDiagnostic({ event: 'preload-error', preloadPath, message: error && error.message, stack: error && error.stack });

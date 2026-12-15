@@ -154,8 +154,9 @@ const PhoneAudio = (() => {
   }
   const previewFile = async (url, dev, vol) => { await ringFile(url, dev, vol); rstop = setTimeout(stopRing, 4000); };
   const ringback = dev => loop(BACK, dev, 60);
-  const preview = (i, dev, vol) => { ring(i, dev, vol); rstop = setTimeout(stopRing, 3500); };
-  const beep = dev => { loop([[[660], .25, .1], [[880], .35, 0]], dev, 70); rstop = setTimeout(stopRing, 900); };
+  // Таймер остановки запускается после старта звука, иначе медленный setSinkId (Bluetooth) обрывает тест.
+  const preview = async (i, dev, vol) => { await ring(i, dev, vol); rstop = setTimeout(stopRing, 3500); };
+  const beep = async dev => { await loop([[[660], .25, .1], [[880], .35, 0]], dev, 70); rstop = setTimeout(stopRing, 1200); };
   // Однократный сигнал отбоя. Контекст явно возобновляется:
   // Chromium/Electron может создать AudioContext в состоянии suspended.
   async function endTone(dev) {
@@ -165,21 +166,29 @@ const PhoneAudio = (() => {
   }
 
   // ---- устройства и уровень микрофона ----
-  async function devices() {
-    // Не запрашиваем getUserMedia здесь: системный запрос разрешения может
-    // зависнуть/ждать пользователя и блокировать всю инициализацию интерфейса.
-    // Список устройств доступен и без разрешения; названия могут быть пустыми
-    // до первого разрешённого доступа к микрофону.
+  async function devices(unlock) {
+    // Без доступа к микрофону Chromium скрывает названия и id устройств, поэтому
+    // при запуске один раз коротко открываем микрофон (unlock) и сразу отпускаем.
+    // Все вызовы ограничены таймаутом, чтобы зависший драйвер не блокировал интерфейс.
+    const timeout = (ms, msg) => new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms));
+    const diag = data => { try { window.phone && window.phone.audioDiagnostic && window.phone.audioDiagnostic(data); } catch (e) {} };
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
-        return { mic: [], out: [] };
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return { mic: [], out: [] };
+      const list = () => Promise.race([navigator.mediaDevices.enumerateDevices(), timeout(4000, 'enumerateDevices timeout')]);
+      let d = await list();
+      if (unlock && d.some(x => !x.label)) {
+        try {
+          const pending = navigator.mediaDevices.getUserMedia({ audio: true });
+          pending.then(s => s.getTracks().forEach(t => t.stop()), () => {});
+          const s = await Promise.race([pending, timeout(4000, 'getUserMedia timeout')]);
+          s.getTracks().forEach(t => t.stop());
+          d = await list();
+        } catch (e) { diag({ stage: 'devices-unlock-failed', errorName: e.name, errorMessage: e.message }); }
       }
-      const d = await navigator.mediaDevices.enumerateDevices();
-      return {
-        mic: d.filter(x => x.kind === 'audioinput'),
-        out: d.filter(x => x.kind === 'audiooutput')
-      };
+      diag({ stage: 'devices', mic: d.filter(x => x.kind === 'audioinput').map(x => x.label || '(без названия)'), out: d.filter(x => x.kind === 'audiooutput').map(x => x.label || '(без названия)') });
+      return { mic: d.filter(x => x.kind === 'audioinput'), out: d.filter(x => x.kind === 'audiooutput') };
     } catch (e) {
+      diag({ stage: 'devices-error', errorName: e.name, errorMessage: e.message });
       return { mic: [], out: [] };
     }
   }

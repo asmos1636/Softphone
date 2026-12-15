@@ -69,7 +69,7 @@ prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); });
   ok(true, 'удержание: re-INVITE с digest и inactive SDP');
   e.toggleHold(); await wait(() => ev.some(x => x[0] === 'hold' && !x[1].held));
   ok(true, 'удержание: возобновление sendrecv');
-  e.transfer('103'); await wait(() => ev.some(x => x[0] === 'transfer' && x[1].status === 'completed'));
+  e.transfer('103'); await wait(() => ev.some(x => x[0] === 'transfer' && x[1].status === 'completed') && step.notify); // 200 OK на NOTIFY доходит до тестового сервера чуть позже события
   ok(step.ref === 2 && step.notify, 'перевод: REFER с digest и подтверждение NOTIFY');
   e.hangup(); await wait(() => step.bye); ok(true, 'исходящий: BYE при отбое');
 

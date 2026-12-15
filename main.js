@@ -358,7 +358,11 @@ ipcMain.on('call:answer', () => { engine.answer(); win.setAlwaysOnTop(!!cfg.gene
 ipcMain.on('call:decline', () => engine.decline());
 ipcMain.on('call:hangup', () => engine.hangup());
 ipcMain.on('call:hold', () => engine.toggleHold());
-ipcMain.on('call:transfer', (_, n) => engine.transfer(String(n || '')));
+ipcMain.on('call:transfer', (_, n) => {
+  const ok = engine.transfer(String(n || ''));
+  audioDiagnostic({ event: 'transfer-request', number: String(n || ''), accepted: !!ok });
+  if (!ok && win && !win.isDestroyed()) win.webContents.send('call:state', { s: 'transfer', status: 'failed', reason: 'перевод недоступен: звонок ещё не отвечен, идёт другой перевод или номер указан неверно' });
+});
 ipcMain.on('call:dtmf', (_, digit) => engine.sendDtmf(String(digit || '')));
 ipcMain.on('rtp:send', (_, u8) => engine.sendRtp(Buffer.from(u8)));
 ipcMain.handle('ringtone:choose', async () => {

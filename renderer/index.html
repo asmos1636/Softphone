@@ -593,7 +593,7 @@ phone.onIncoming(c=>{const callerName=names[c.number]||c.name||c.number;names[c.
 $('#acc').onclick=async()=>{const n=$('#inc').dataset.n;PhoneAudio.stopRing();$('#inc').classList.remove('on');showCall(n,true);await startAudio(pendingPt);phone.answer()};
 $('#dec').onclick=()=>{PhoneAudio.stopRing();$('#inc').classList.remove('on');phone.decline()};
 // ---- кнопки на экране разговора ----
-const callButtons=$('#ctl .c');
+const callButtons=$$('#ctl .c');
 callButtons.forEach((b,i)=>b.dataset.action=['mute','hold','keypad','transfer','add','speaker'][i]);
 callButtons[0].addEventListener('click',()=>setTimeout(()=>PhoneAudio.setMute(callButtons[0].classList.contains('on')||callButtons[1].classList.contains('on')),0));
 callButtons[1].addEventListener('click',e=>{e.stopPropagation();phone.toggleHold() },true);

@@ -60,7 +60,7 @@ function init() {
     width: initialSize.width, height: initialSize.height, minWidth: initialSize.width, maxWidth: initialSize.width, minHeight: initialSize.height, maxHeight: initialSize.height,
     maximizable: false, fullscreenable: false, frame: false, show: false,
     backgroundColor: '#101426', icon: icon('icon.png'),   // непрозрачное окно: углы скругляет сама Windows 11
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required' },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false },  // звук разговора не должен замедляться в свёрнутом окне
   });
   win.webContents.on('preload-error', (event, preloadPath, error) => {
     audioDiagnostic({ event: 'preload-error', preloadPath, message: error && error.message, stack: error && error.stack });
@@ -87,7 +87,8 @@ function init() {
   });
   win.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) win.show(); });
   // Крестик убирает окно в трей; сворачивание управляется настройкой.
-  win.on('minimize', e => { if (cfg.general.minimizeToTray) { e.preventDefault(); win.hide(); } });
+  // Во время звонка окно сворачивается на панель задач (его легко вернуть), а не прячется в трей.
+  win.on('minimize', e => { if (cfg.general.minimizeToTray && !st.inCall) { e.preventDefault(); win.hide(); } });
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
 
   tray = new Tray(icon('tray-gray.png'));

@@ -67,10 +67,11 @@ class Sip extends EventEmitter {
     this.regId = rnd(8) + '@' + this.ip; this.regTag = rnd(4); this.regCseq = 0; this.regTried = false;
     this.doRegister();
     this.ka = setInterval(() => this.raw('\r\n\r\n'), (cfg.keepalive || 15) * 1000);
+    this.stats = setInterval(() => { const c = this.call; if (c && c.answered) { c.answeredAt = c.answeredAt || Date.now(); this.traceNote(`RTP: отправлено ${c.txN || 0}, получено ${c.rxN || 0}, последний пакет ${c.lastRx ? Math.round((Date.now() - c.lastRx) / 1000) + ' с назад' : 'не было'}${c.held ? ', удержание' : ''}${c.remoteHeld ? ', собеседник на удержании' : ''}`); } }, 10000);
   }
   stop() {
     for (const t of ['regTo', 'regTimer']) clearTimeout(this[t]);
-    clearInterval(this.ka);
+    clearInterval(this.ka); clearInterval(this.stats);
     for (const s of ['sock', 'rtp']) { try { this[s] && this[s].close(); } catch (e) {} this[s] = null; }
     if (this.call) { clearTimeout(this.call.to); if (this.call.reinvite) clearTimeout(this.call.reinvite.to); if (this.call.transfer) clearTimeout(this.call.transfer.to); if (this.call.dtmf) clearTimeout(this.call.dtmf.to); this.call = null; }
     this.registered = false;
@@ -88,7 +89,16 @@ class Sip extends EventEmitter {
 
   // ---- отправка ----
   raw(d) { if (this.sock) this.sock.send(Buffer.from(d), this.port, this.host); }
-  send(start, h, body = '') { const s = [start, ...h, `Content-Length: ${Buffer.byteLength(body)}`, '', body].join('\r\n'); this.raw(s); return s; }
+  send(start, h, body = '') { const s = [start, ...h, `Content-Length: ${Buffer.byteLength(body)}`, '', body].join('\r\n'); this.raw(s); this.traceMsg('>>', s); return s; }
+  // Журнал SIP (без паролей и тел сообщений): стартовая строка и служебные заголовки.
+  traceMsg(dir, text) {
+    if (!this.trace) return;
+    const keep = /^(call-id|cseq|session-expires|min-se|supported|require|reason|event|expires|content-type):/i;
+    const lines = String(text).split('\r\n'), head = lines.shift(), end = lines.indexOf('');
+    const hdr = lines.slice(0, end < 0 ? lines.length : end).filter(l => keep.test(l)).map(l => l.slice(0, 90));
+    this.trace(`${new Date().toISOString()} ${dir} ${head.slice(0, 120)} | ${hdr.join(' | ')}`);
+  }
+  traceNote(text) { if (this.trace) this.trace(`${new Date().toISOString()} -- ${text}`); }
   via(b) { return `SIP/2.0/UDP ${this.ip}:${this.sport};rport;branch=z9hG4bK${b || rnd(6)}`; }
   contact() { return `Contact: <sip:${this.cfg.user}@${this.ip}:${this.sport}>`; }
   reply(req, status, reason, o = {}) {
@@ -96,6 +106,7 @@ class Sip extends EventEmitter {
     const h = [...req.h.via.map(v => 'Via: ' + v), 'From: ' + req.h.from[0], 'To: ' + to + (o.tag && !/;\s*tag=/.test(to) ? ';tag=' + o.tag : ''),
       'Call-ID: ' + req.h['call-id'][0], 'CSeq: ' + req.h.cseq[0], 'User-Agent: Softphone/0.1'];
     if (req.method === 'INVITE') { h.push(this.contact()); (req.h['record-route'] || []).forEach(v => h.push('Record-Route: ' + v)); }
+    (o.extra || []).forEach(x => h.push(x));
     if (o.body) h.push('Content-Type: application/sdp');
     return this.send(`SIP/2.0 ${status} ${reason}`, h, o.body || '');
   }
@@ -132,7 +143,7 @@ class Sip extends EventEmitter {
   }
 
   // ---- входящие сообщения ----
-  onSip(m) { const r = parse(m); if (!r.h['call-id'] || !r.h.cseq) return; r.status ? this.onResp(r) : this.onReq(r); }
+  onSip(m) { this.traceMsg('<<', m.toString()); const r = parse(m); if (!r.h['call-id'] || !r.h.cseq) return; r.status ? this.onResp(r) : this.onReq(r); }
   onResp(r) {
     const cid = r.h['call-id'][0], meth = r.h.cseq[0].split(/\s+/)[1];
     if (cid === this.regId && meth === 'REGISTER') return this.onRegResp(r);
@@ -190,14 +201,41 @@ class Sip extends EventEmitter {
     }
     this.endCall(RU[st] || `Ошибка ${st}`);
   }
+  // RFC 4028: повторяем в 2xx заголовок Session-Expires. Если АТС поручила обновление нам (refresher=uas), запускаем его.
+  sessionReply(r, c) {
+    const v = (r.h['session-expires'] || [''])[0];
+    if (!v) return [];
+    const secs = parseInt(v, 10), ref = /refresher\s*=\s*(uac|uas)/i.exec(v);
+    if (!ref) return ['Session-Expires: ' + secs + ';refresher=uac', 'Require: timer'];
+    if (c && ref[1].toLowerCase() === 'uas' && secs >= 90) this.armRefresh(c, secs);
+    return ['Session-Expires: ' + v.split(';')[0].trim() + ';refresher=' + ref[1].toLowerCase()];
+  }
+  armRefresh(c, secs) {
+    clearInterval(c.refresh);
+    c.refresh = setInterval(() => { if (this.call !== c || !c.answered) return clearInterval(c.refresh); if (!c.reinvite) this.sendReinvite(c, c.held === true ? 'inactive' : 'sendrecv'); }, secs * 500);
+  }
   onReq(r) {
     const cid = r.h['call-id'][0], c = this.call, mine = c && cid === c.id;
     switch (r.method) {
       case 'INVITE': {
         if (!mine) return this.onInvite(r);
+        const extra = this.sessionReply(r, c);
+        if (!(r.body || '').trim()) {   // re-INVITE без SDP (обновление сессии): отвечаем своим предложением, ответ придёт в ACK
+          this.reply(r, 200, 'OK', { tag: c.localTag, extra, body: sdpText(this.ip, this.rtpPort, [c.pt], c.held ? 'inactive' : 'sendrecv') });
+          return;
+        }
         const offer = parseSdp(r.body); if (!offer) return this.reply(r, 488, 'Not Acceptable Here');
         c.remoteRtp = offer; c.pt = offer.pt; c.remoteHeld = offer.direction === 'sendonly' || offer.direction === 'inactive';
-        this.reply(r, 200, 'OK', { tag: c.localTag, body: sdpText(this.ip, this.rtpPort, [c.pt], c.held ? 'inactive' : 'sendrecv') });
+        this.reply(r, 200, 'OK', { tag: c.localTag, extra, body: sdpText(this.ip, this.rtpPort, [c.pt], c.held ? 'inactive' : 'sendrecv') });
+        this.emit('remote-hold', { held: c.remoteHeld }); return;
+      }
+      case 'UPDATE': {   // обновление сессии по таймеру (RFC 4028) или смена параметров медиа
+        if (!mine) return this.reply(r, 481, 'Call/Transaction Does Not Exist');
+        const extra = this.sessionReply(r, c);
+        if (!(r.body || '').trim()) return this.reply(r, 200, 'OK', { tag: c.localTag, extra });
+        const offer = parseSdp(r.body); if (!offer) return this.reply(r, 488, 'Not Acceptable Here');
+        c.remoteRtp = offer; c.pt = offer.pt; c.remoteHeld = offer.direction === 'sendonly' || offer.direction === 'inactive';
+        this.reply(r, 200, 'OK', { tag: c.localTag, extra, body: sdpText(this.ip, this.rtpPort, [c.pt], c.held ? 'inactive' : 'sendrecv') });
         this.emit('remote-hold', { held: c.remoteHeld }); return;
       }
       case 'ACK': if (mine) c.acked = true; return;
@@ -354,6 +392,7 @@ class Sip extends EventEmitter {
   }
   endCall(reason, missed = false) {
     const c = this.call; if (!c) return;
+    clearInterval(c.refresh); this.traceNote(`звонок завершён: ${reason}; длительность ${c.answeredAt ? Math.round((Date.now() - c.answeredAt) / 1000) : 0} с; RTP отправлено ${c.txN || 0}, получено ${c.rxN || 0}`);
     clearTimeout(c.to); if (c.reinvite) clearTimeout(c.reinvite.to); if (c.transfer) clearTimeout(c.transfer.to); if (c.dtmf) clearTimeout(c.dtmf.to); this.call = null; this.ghost = c.dir === 'out' && !c.answered ? c : null;
     this.emit('ended', { reason, missed, dir: c.dir, number: c.number, answered: !!c.answered });
   }
@@ -364,10 +403,12 @@ class Sip extends EventEmitter {
     const c = this.call; if (!c || !c.answered || c.held || c.remoteHeld || !c.remoteRtp || !this.rtp) return;
     const h = Buffer.alloc(12); h[0] = 0x80; h[1] = c.pt; h.writeUInt16BE(c.seq = (c.seq + 1) & 0xffff, 2);
     h.writeUInt32BE(c.ts = (c.ts + payload.length) >>> 0, 4); h.writeUInt32BE(c.ssrc, 8);
+    c.txN = (c.txN || 0) + 1;
     this.rtp.send(Buffer.concat([h, payload]), c.remoteRtp.port, c.remoteRtp.ip);
   }
   onRtp(m) {
     const c = this.call; if (!c || c.held || m.length < 13 || (m[1] & 0x7f) !== c.pt) return;
+    c.rxN = (c.rxN || 0) + 1; c.lastRx = Date.now();
     let off = 12 + (m[0] & 0x0f) * 4; if (m[0] & 0x10) off += 4 + m.readUInt16BE(off + 2) * 4;
     this.emit('rtp', m.subarray(off), c.pt);
   }

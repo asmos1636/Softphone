@@ -110,6 +110,10 @@ function init() {
     setTimeout(() => autoUpdater.checkForUpdates().catch(e => setUpdateState({ status: 'error', message: e.message })), 8000);
   }
   const sendReg = d => { lastReg = d; st.reg = d.ok; updateTray(); send('reg', d); };
+  // Журнал SIP: userData/sip-trace.log (при размере больше 2 МБ старая часть сохраняется как sip-trace.old.log)
+  const traceFile = path.join(app.getPath('userData'), 'sip-trace.log');
+  try { if (fs.existsSync(traceFile) && fs.statSync(traceFile).size > 2 * 1024 * 1024) fs.renameSync(traceFile, traceFile.replace(/\.log$/, '.old.log')); } catch (e) {}
+  engine.trace = line => fs.appendFile(traceFile, line + '\n', () => {});
   engine.on('registered', () => sendReg({ ok: true }));
   engine.on('unregistered', reason => sendReg({ ok: false, reason }));
   engine.on('incoming', call => {

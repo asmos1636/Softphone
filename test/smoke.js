@@ -4,8 +4,20 @@ const { Sip, parse, parseAuth, sdpText } = require('../engine/sip');
 const md5 = s => crypto.createHash('md5').update(s).digest('hex');
 const ok = (c, m) => { if (!c) { console.error('FAIL', m); process.exit(1); } console.log('ok  ', m); };
 const PASS = 'secret', REALM = 'uuppo.ru', NONCE = 'abc123';
-const srv = dgram.createSocket('udp4'), prtp = dgram.createSocket('udp4');
-let client, rtpFrom, step = {}, got = [];
+const srv = dgram.createSocket('udp4');
+let prtp, prtcp, client, rtpFrom, step = {}, got = [], rtcpGot = [];
+// поддельная АТС принимает RTP на чётном порту и RTCP на следующем
+const bindPair = async () => {
+  for (let i = 0; i < 40; i++) {
+    const p = 30000 + 2 * Math.floor(Math.random() * 1000), a = dgram.createSocket('udp4'), b = dgram.createSocket('udp4');
+    try {
+      await new Promise((res, rej) => { a.once('error', rej); a.bind(p, '127.0.0.1', res); });
+      await new Promise((res, rej) => { b.once('error', rej); b.bind(p + 1, '127.0.0.1', res); });
+      return [a, b];
+    } catch (e) { try { a.close(); } catch (x) {} try { b.close(); } catch (x) {} }
+  }
+  throw new Error('нет свободной пары портов');
+};
 const snd = (s, to) => srv.send(Buffer.from(s), to.port, '127.0.0.1');
 const resp = (r, code, txt, extra = [], body = '') => [`SIP/2.0 ${code} ${txt}`, ...r.h.via.map(v => 'Via: ' + v), 'From: ' + r.h.from[0],
   'To: ' + r.h.to[0] + (/tag=/.test(r.h.to[0]) ? '' : ';tag=srv1'), 'Call-ID: ' + r.h['call-id'][0], 'CSeq: ' + r.h.cseq[0], ...extra,
@@ -48,10 +60,9 @@ srv.on('message', (m, ri) => {
   if (r.status === 200 && /INVITE/.test(r.h.cseq[0])) step.ok200 = r;     // ответ клиента на наш INVITE
   if (r.status === 180) step.ring180 = true;
 });
-prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); });
 
 (async () => {
-  await new Promise(r => srv.bind(5090, '127.0.0.1', r)); await new Promise(r => prtp.bind(0, '127.0.0.1', r));
+  await new Promise(r => srv.bind(5090, '127.0.0.1', r)); [prtp, prtcp] = await bindPair(); prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); }); prtcp.on('message', m => rtcpGot.push(m));
   const e = new Sip(); const ev = []; ['registered', 'unregistered', 'ringing', 'answered', 'ended', 'incoming', 'hold', 'hold-error', 'transfer', 'dtmf'].forEach(n => e.on(n, d => ev.push([n, d])));
   const wait = (f, ms = 3000) => new Promise((res, rej) => { const t = Date.now(); const i = setInterval(() => { if (f()) { clearInterval(i); res(); } else if (Date.now() - t > ms) { clearInterval(i); rej(new Error('timeout ' + f)); } }, 20); });
   await e.start({ server: '127.0.0.1:5090', domain: REALM, user: '270', password: PASS });
@@ -65,6 +76,16 @@ prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); });
   e.sendRtp(Buffer.alloc(160, 0xd5)); await wait(() => got.length); ok(got[0].length === 172 && got[0][1] === 8, 'RTP от клиента: заголовок + 160 байт PCMA');
   prtp.send(Buffer.concat([Buffer.from([0x80, 8, 0, 1, 0, 0, 0, 160, 0, 0, 0, 1]), Buffer.alloc(160, 0x55)]), e.rtpPort, '127.0.0.1');
   let rx; e.once('rtp', p => rx = p); await wait(() => rx); ok(rx.length === 160, 'RTP к клиенту: payload 160 байт');
+  // RTCP: Sender Report + SDES(CNAME) на порт RTP+1, затем отчёт о приёме после SR от АТС
+  await wait(() => rtcpGot.length, 4000);
+  const sr = rtcpGot[0], sl = (sr.readUInt16BE(2) + 1) * 4;
+  ok(sr[1] === 200 && (sr[0] >> 6) === 2 && sr.readUInt32BE(4) === got[0].readUInt32BE(8) && sr.readUInt32BE(20) >= 1, 'RTCP: Sender Report с SSRC и счётчиками отправлен на порт RTP+1');
+  ok(sr[sl + 1] === 202 && sr.subarray(sl + 10, sl + 10 + sr[sl + 9]).toString() === '270@127.0.0.1', 'RTCP: в составном пакете есть SDES с CNAME');
+  prtcp.send(Buffer.from([0x80, 200, 0, 6, 0, 0, 0, 1, 0x00, 0x01, 0xab, 0xcd, 0x12, 0x34, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 160]), e.rtpPort + 1, '127.0.0.1');
+  await wait(() => e.call.rtcpRx);
+  const n0 = rtcpGot.length; e.sendRtcp(e.call); await wait(() => rtcpGot.length > n0);
+  const sr2 = rtcpGot[rtcpGot.length - 1];
+  ok((sr2[0] & 0x1f) === 1 && sr2.readUInt32BE(28) === 1 && sr2.readUInt32BE(44) === 0xabcd1234, 'RTCP: отчёт о приёме содержит SSRC АТС и метку её SR (LSR)');
   e.toggleHold(); await wait(() => ev.some(x => x[0] === 'hold' && x[1].held));
   ok(true, 'удержание: re-INVITE с digest и inactive SDP');
   e.toggleHold(); await wait(() => ev.some(x => x[0] === 'hold' && !x[1].held));
@@ -91,5 +112,5 @@ prtp.on('message', (m, ri) => { rtpFrom = ri; got.push(m); });
   await wait(() => ev.some(x => x[0] === 'incoming'));
   snd(['CANCEL sip:270@uuppo.ru SIP/2.0', 'Via: SIP/2.0/UDP 127.0.0.1:5090;branch=z9hG4bKsrv1', 'From: "Иван" <sip:101@uuppo.ru>;tag=s1', 'To: <sip:270@uuppo.ru>', 'Call-ID: in2@srv', 'CSeq: 1 CANCEL', 'Content-Length: 0', '', ''].join('\r\n'), client);
   await wait(() => ev.some(x => x[0] === 'ended')); ok(ev.find(x => x[0] === 'ended')[1].missed, 'входящий: CANCEL → пропущенный');
-  e.stop(); srv.close(); prtp.close(); console.log('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ'); process.exit(0);
+  e.stop(); srv.close(); prtp.close(); prtcp.close(); console.log('ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ'); process.exit(0);
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });

@@ -34,14 +34,15 @@ function digest(method, uri, ch, user, pass) {
 const sdpText = (ip, port, pts, direction = 'sendrecv') => ['v=0', `o=- ${Date.now()} 1 IN IP4 ${ip}`, 's=Softphone', `c=IN IP4 ${ip}`, 't=0 0', `m=audio ${port} RTP/AVP ${pts.join(' ')}`,
   ...pts.map(p => `a=rtpmap:${p} ${p === 8 ? 'PCMA' : 'PCMU'}/8000`), 'a=ptime:20', `a=${direction}`, ''].join('\r\n');
 function parseSdp(b) {
-  if (!b) return null; let ip = null, port = 0, pts = [], direction = 'sendrecv';
+  if (!b) return null; let ip = null, port = 0, pts = [], direction = 'sendrecv', rtcp = 0;
   for (const l of b.split(/\r?\n/)) {
     if (l.startsWith('c=')) ip = l.split(' ')[2];
     else if (l.startsWith('m=audio')) { const p = l.split(' '); port = +p[1]; pts = p.slice(3).map(Number); }
     else if (/^a=(sendrecv|sendonly|recvonly|inactive)$/.test(l)) direction = l.slice(2);
+    else if (l.startsWith('a=rtcp:')) rtcp = parseInt(l.slice(7), 10) || 0;
   }
   const pt = pts.find(x => x === 8 || x === 0);
-  return port && ip && pt !== undefined ? { ip, port, pt, direction } : null;
+  return port && ip && pt !== undefined ? { ip, port, pt, direction, rtcpPort: rtcp || port + 1 } : null;
 }
 function localIp(host, port) {
   return new Promise(res => {
@@ -67,21 +68,33 @@ class Sip extends EventEmitter {
     this.regId = rnd(8) + '@' + this.ip; this.regTag = rnd(4); this.regCseq = 0; this.regTried = false;
     this.doRegister();
     this.ka = setInterval(() => this.raw('\r\n\r\n'), (cfg.keepalive || 15) * 1000);
-    this.stats = setInterval(() => { const c = this.call; if (c && c.answered) { c.answeredAt = c.answeredAt || Date.now(); this.traceNote(`RTP: отправлено ${c.txN || 0}, получено ${c.rxN || 0}, последний пакет ${c.lastRx ? Math.round((Date.now() - c.lastRx) / 1000) + ' с назад' : 'не было'}${c.held ? ', удержание' : ''}${c.remoteHeld ? ', собеседник на удержании' : ''}`); } }, 10000);
+    this.stats = setInterval(() => { const c = this.call; if (c && c.answered) { c.answeredAt = c.answeredAt || Date.now(); this.traceNote(`RTP: отправлено ${c.txN || 0}, получено ${c.rxN || 0}, последний пакет ${c.lastRx ? Math.round((Date.now() - c.lastRx) / 1000) + ' с назад' : 'не было'}${c.held ? ', удержание' : ''}${c.remoteHeld ? ', собеседник на удержании' : ''}; RTCP отправлено ${c.rtcpTx || 0}, получено ${c.rtcpRx || 0}`); } }, 10000);
   }
   stop() {
     for (const t of ['regTo', 'regTimer']) clearTimeout(this[t]);
     clearInterval(this.ka); clearInterval(this.stats);
-    for (const s of ['sock', 'rtp']) { try { this[s] && this[s].close(); } catch (e) {} this[s] = null; }
+    if (this.call) this.stopRtcp(this.call);
+    for (const s of ['sock', 'rtp', 'rtcp']) { try { this[s] && this[s].close(); } catch (e) {} this[s] = null; }
     if (this.call) { clearTimeout(this.call.to); if (this.call.reinvite) clearTimeout(this.call.reinvite.to); if (this.call.transfer) clearTimeout(this.call.transfer.to); if (this.call.dtmf) clearTimeout(this.call.dtmf.to); this.call = null; }
     this.registered = false;
   }
   openRtp() {
+    // RTP на чётном порту, RTCP на следующем (порт+1), как требует RFC 3550
     return new Promise((res, rej) => {
       const attempt = p => {
+        const next = () => p < 16600 ? attempt(p + 2) : rej(new Error('нет свободного RTP-порта'));
         const s = dgram.createSocket('udp4');
-        s.once('error', () => { try { s.close(); } catch (e) {} p < 16600 ? attempt(p + 2) : rej(new Error('нет свободного RTP-порта')); });
-        s.bind(p, () => { s.removeAllListeners('error'); this.rtp = s; this.rtpPort = p; s.on('message', m => this.onRtp(m)); res(); });
+        s.once('error', () => { try { s.close(); } catch (e) {} next(); });
+        s.bind(p, () => {
+          s.removeAllListeners('error');
+          const r = dgram.createSocket('udp4');
+          r.once('error', () => { try { r.close(); s.close(); } catch (e) {} next(); });
+          r.bind(p + 1, () => {
+            r.removeAllListeners('error'); r.on('error', () => {});
+            this.rtp = s; this.rtcp = r; this.rtpPort = p;
+            s.on('message', m => this.onRtp(m)); r.on('message', m => this.onRtcp(m)); res();
+          });
+        });
       };
       attempt(16000 + 2 * Math.floor(Math.random() * 100));
     });
@@ -190,7 +203,7 @@ class Sip extends EventEmitter {
       const sdp = parseSdp(r.body); if (sdp) { c.remoteRtp = sdp; c.pt = sdp.pt; }
       this.sendAck(c);
       if (c.cancelled) { this.sendBye(c); return this.endCall('cancelled'); }
-      if (!c.answered) { c.answered = true; this.startRtpState(c); this.emit('answered', { pt: c.pt }); }
+      if (!c.answered) { c.answered = true; this.startRtpState(c); this.startRtcp(c); this.emit('answered', { pt: c.pt }); }
       return;
     }
     this.sendAck(c, r);
@@ -308,7 +321,7 @@ class Sip extends EventEmitter {
   }
   answer() {
     const c = this.call; if (!c || c.dir !== 'in' || c.answered) return;
-    c.answered = true; this.startRtpState(c);
+    c.answered = true; this.startRtpState(c); this.startRtcp(c);
     const ok = this.reply(c.invite, 200, 'OK', { tag: c.localTag, body: sdpText(this.ip, this.rtpPort, [c.pt]) });
     let n = 0; const iv = setInterval(() => { if (c.acked || this.call !== c || ++n > 6) return clearInterval(iv); this.raw(ok); }, 500);
     this.emit('answered', { pt: c.pt });
@@ -392,7 +405,7 @@ class Sip extends EventEmitter {
   }
   endCall(reason, missed = false) {
     const c = this.call; if (!c) return;
-    clearInterval(c.refresh); this.traceNote(`звонок завершён: ${reason}; длительность ${c.answeredAt ? Math.round((Date.now() - c.answeredAt) / 1000) : 0} с; RTP отправлено ${c.txN || 0}, получено ${c.rxN || 0}`);
+    clearInterval(c.refresh); this.stopRtcp(c); this.traceNote(`звонок завершён: ${reason}; длительность ${c.answeredAt ? Math.round((Date.now() - c.answeredAt) / 1000) : 0} с; RTP отправлено ${c.txN || 0}, получено ${c.rxN || 0}; RTCP отправлено ${c.rtcpTx || 0}, получено ${c.rtcpRx || 0}`);
     clearTimeout(c.to); if (c.reinvite) clearTimeout(c.reinvite.to); if (c.transfer) clearTimeout(c.transfer.to); if (c.dtmf) clearTimeout(c.dtmf.to); this.call = null; this.ghost = c.dir === 'out' && !c.answered ? c : null;
     this.emit('ended', { reason, missed, dir: c.dir, number: c.number, answered: !!c.answered });
   }
@@ -403,12 +416,70 @@ class Sip extends EventEmitter {
     const c = this.call; if (!c || !c.answered || c.held || c.remoteHeld || !c.remoteRtp || !this.rtp) return;
     const h = Buffer.alloc(12); h[0] = 0x80; h[1] = c.pt; h.writeUInt16BE(c.seq = (c.seq + 1) & 0xffff, 2);
     h.writeUInt32BE(c.ts = (c.ts + payload.length) >>> 0, 4); h.writeUInt32BE(c.ssrc, 8);
-    c.txN = (c.txN || 0) + 1;
+    c.txN = (c.txN || 0) + 1; c.txOct = (c.txOct || 0) + payload.length;
     this.rtp.send(Buffer.concat([h, payload]), c.remoteRtp.port, c.remoteRtp.ip);
+  }
+  // ---- RTCP: служебные пакеты рядом с RTP (порт+1), каждые 5 секунд, чтобы АТС видела, что медиапоток жив ----
+  startRtcp(c) {
+    this.stopRtcp(c);
+    c.rtcpFirst = setTimeout(() => this.sendRtcp(c), 1000);
+    c.rtcpTimer = setInterval(() => this.sendRtcp(c), 5000);
+  }
+  stopRtcp(c) { if (c) { clearTimeout(c.rtcpFirst); clearInterval(c.rtcpTimer); } }
+  rtcpReportBlock(c, now) {
+    const r = c.rx; if (!r) return null;
+    const ext = r.cycles + r.max, expected = ext - r.base + 1, lost = Math.max(0, expected - r.received);
+    const expInt = expected - r.expPrior, lostInt = expInt - (r.received - r.recPrior);
+    r.expPrior = expected; r.recPrior = r.received;
+    const b = Buffer.alloc(24);
+    b.writeUInt32BE(r.ssrc, 0); b[4] = expInt > 0 && lostInt > 0 ? Math.min(255, Math.floor(lostInt * 256 / expInt)) : 0;
+    b.writeUIntBE(Math.min(lost, 0xffffff), 5, 3); b.writeUInt32BE(ext >>> 0, 8); b.writeUInt32BE(Math.floor(r.jitter) >>> 0, 12);
+    b.writeUInt32BE(c.lastSr || 0, 16); b.writeUInt32BE(c.lastSr ? Math.round((now - c.lastSrAt) * 65.536) >>> 0 : 0, 20);
+    return b;
+  }
+  sendRtcp(c) {
+    if (this.call !== c || !c.answered || !this.rtcp || !c.remoteRtp) return;
+    const now = Date.now(), rb = this.rtcpReportBlock(c, now), n = rb ? 1 : 0;
+    let head;
+    if (c.txN) {   // Sender Report
+      head = Buffer.alloc(28 + 24 * n); head[1] = 200;
+      head.writeUInt32BE(Math.floor(now / 1000) + 2208988800, 8); head.writeUInt32BE(Math.floor((now % 1000) * 4294967.296) >>> 0, 12);
+      head.writeUInt32BE(c.ts >>> 0, 16); head.writeUInt32BE(c.txN >>> 0, 20); head.writeUInt32BE((c.txOct || 0) >>> 0, 24);
+      if (rb) rb.copy(head, 28);
+    } else {       // Receiver Report: мы ещё ничего не отправляли
+      head = Buffer.alloc(8 + 24 * n); head[1] = 201;
+      if (rb) rb.copy(head, 8);
+    }
+    head[0] = 0x80 | n; head.writeUInt16BE(head.length / 4 - 1, 2); head.writeUInt32BE(c.ssrc >>> 0, 4);
+    // SDES с CNAME обязателен в каждом составном пакете RTCP
+    const cname = Buffer.from(`${this.cfg.user}@${this.ip}`).subarray(0, 100), pad = Math.ceil((2 + cname.length + 1) / 4) * 4;
+    const sdes = Buffer.alloc(8 + pad); sdes[0] = 0x81; sdes[1] = 202; sdes.writeUInt16BE(sdes.length / 4 - 1, 2); sdes.writeUInt32BE(c.ssrc >>> 0, 4);
+    sdes[8] = 1; sdes[9] = cname.length; cname.copy(sdes, 10);
+    this.rtcp.send(Buffer.concat([head, sdes]), c.remoteRtp.rtcpPort || c.remoteRtp.port + 1, c.remoteRtp.ip, () => {});
+    c.rtcpTx = (c.rtcpTx || 0) + 1;
+  }
+  onRtcp(m) {
+    const c = this.call; if (!c || m.length < 8) return;
+    c.rtcpRx = (c.rtcpRx || 0) + 1;
+    if (c.rtcpRx === 1) this.traceNote('получен первый RTCP-пакет от собеседника или АТС');
+    for (let off = 0; off + 8 <= m.length;) {
+      const len = (m.readUInt16BE(off + 2) + 1) * 4; if (off + len > m.length) break;
+      if (m[off + 1] === 200 && len >= 28) { c.lastSr = (((m.readUInt32BE(off + 8) & 0xffff) << 16) | (m.readUInt32BE(off + 12) >>> 16)) >>> 0; c.lastSrAt = Date.now(); }
+      off += len;
+    }
   }
   onRtp(m) {
     const c = this.call; if (!c || c.held || m.length < 13 || (m[1] & 0x7f) !== c.pt) return;
     c.rxN = (c.rxN || 0) + 1; c.lastRx = Date.now();
+    // статистика приёма для отчётов RTCP (RFC 3550, приложение A)
+    const sq = m.readUInt16BE(2), tsr = m.readUInt32BE(4), ssrc = m.readUInt32BE(8), now = Date.now();
+    let r = c.rx;
+    if (!r || r.ssrc !== ssrc) r = c.rx = { ssrc, base: sq, max: sq, cycles: 0, received: 0, expPrior: 0, recPrior: 0, jitter: 0, transit: null };
+    else { const d = (sq - r.max) & 0xffff; if (d > 0 && d < 0x8000) { if (sq < r.max) r.cycles += 0x10000; r.max = sq; } }
+    r.received++;
+    const transit = ((now - (c.t0 = c.t0 || now)) * 8 - tsr) | 0;
+    if (r.transit !== null) { const dd = Math.abs((transit - r.transit) | 0); r.jitter += (dd - r.jitter) / 16; }
+    r.transit = transit;
     let off = 12 + (m[0] & 0x0f) * 4; if (m[0] & 0x10) off += 4 + m.readUInt16BE(off + 2) * 4;
     this.emit('rtp', m.subarray(off), c.pt);
   }

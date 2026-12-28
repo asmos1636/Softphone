@@ -1,6 +1,6 @@
 {
   "name": "softphone",
-  "version": "0.2.37",
+  "version": "0.2.38",
   "description": "SIP-телефон для АТС Eltex",
   "author": {
     "name": "Povesma Kirill"
